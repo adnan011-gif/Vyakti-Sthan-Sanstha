@@ -1,0 +1,319 @@
+{
+  "dataset": "ai4bharat/naamapadam",
+  "config": "hi",
+  "features_str": "{'tokens': List(Value('string')), 'ner_tags': List(ClassLabel(names=['O', 'B-PER', 'I-PER', 'B-ORG', 'I-ORG', 'B-LOC', 'I-LOC']))}",
+  "tag_id_to_name": {
+    "0": "O",
+    "1": "B-PER",
+    "2": "I-PER",
+    "3": "B-ORG",
+    "4": "I-ORG",
+    "5": "B-LOC",
+    "6": "I-LOC"
+  },
+  "raw_schema": {
+    "zip_files": [
+      "hi_test.json",
+      "hi_train.json",
+      "hi_val.json"
+    ],
+    "train": {
+      "raw_keys": [
+        [
+          "ner",
+          "words"
+        ]
+      ],
+      "raw_tag_types": [
+        "str"
+      ],
+      "raw_tag_counts": {
+        "O": 18099478,
+        "B-PER": 767003,
+        "I-PER": 712403,
+        "B-ORG": 686388,
+        "I-ORG": 825713,
+        "B-LOC": 731183,
+        "I-LOC": 207240
+      }
+    },
+    "validation": {
+      "raw_keys": [
+        [
+          "ner",
+          "words"
+        ]
+      ],
+      "raw_tag_types": [
+        "str"
+      ],
+      "raw_tag_counts": {
+        "B-ORG": 9735,
+        "I-ORG": 11506,
+        "O": 249634,
+        "B-PER": 10549,
+        "I-PER": 9870,
+        "B-LOC": 10209,
+        "I-LOC": 2779
+      }
+    },
+    "test": {
+      "raw_keys": [
+        [
+          "ner",
+          "words"
+        ]
+      ],
+      "raw_tag_types": [
+        "str"
+      ],
+      "raw_tag_counts": {
+        "B-ORG": 521,
+        "I-ORG": 512,
+        "O": 16513,
+        "B-PER": 788,
+        "I-PER": 747,
+        "B-LOC": 613,
+        "I-LOC": 199
+      }
+    }
+  },
+  "splits": {
+    "train": {
+      "split": "train",
+      "rows": 985787,
+      "card_rows": 985787,
+      "row_diff_vs_card": 0,
+      "len_mismatch_rows": 0,
+      "empty_rows": 0,
+      "all_o_rows": 94350,
+      "all_o_share": 0.09571,
+      "length_distribution": {
+        "min": 1,
+        "p25": 12.0,
+        "median": 20.0,
+        "mean": 22.347026284582775,
+        "p75": 30.0,
+        "p95": 48.0,
+        "p99": 67.0,
+        "max": 100
+      },
+      "entity_b_counts": {
+        "PER": 767003,
+        "ORG": 686388,
+        "LOC": 731183
+      },
+      "entity_i_counts": {
+        "PER": 712403,
+        "ORG": 825713,
+        "LOC": 207240
+      },
+      "orphan_i_counts": {
+        "PER": 1297,
+        "ORG": 3808,
+        "LOC": 408
+      },
+      "total_entities_b": 2184574,
+      "total_tokens": 22029408,
+      "token_stats": {
+        "empty_str_tokens": 0,
+        "edge_ws_tokens": 0,
+        "ws_inside_tokens": 0,
+        "standalone_punct_tokens": 2407893,
+        "attached_punct_tokens": 57701,
+        "leading_combining_tokens": 685,
+        "latin_tokens": 76115,
+        "ascii_digit_tokens": 392751,
+        "devanagari_digit_tokens": 10523,
+        "zero_width_tokens": 214
+      },
+      "examples": {
+        "ws_inside": [],
+        "attached_punct": [
+          "55/56",
+          "1,241",
+          "2.0",
+          "52.40",
+          "3,961"
+        ],
+        "leading_combining": [
+          "'ोहम्मद' in 'ोहम्मद अब्दुरहमान'",
+          "'ागरा' in 'ागरा -'",
+          "'िजसके' in 'और िजसके बाद'",
+          "'ेगत' in 'ेगत चैंपियन'",
+          "'्रूमर' in '्रूमर ,'"
+        ],
+        "latin": [
+          "gstp",
+          "nacingmail",
+          "com",
+          "ˌnæbətiːə",
+          "Neogen"
+        ],
+        "zero_width": [
+          "'پارت\\u200e'",
+          "'قريش\\u200e\\u200e'",
+          "'\\u200eबातें'",
+          "'قلات\\u200e'",
+          "'\\u200eउन्हें'"
+        ],
+        "spaced_entity": [
+          "महावीर | िंसह | फौगाट (PER)",
+          "अमंिरदर | ंिसह (PER)",
+          "राजनाथ | िंसह (PER)",
+          "यांग | ंिचग | टुन (PER)",
+          "अशरफ | ़गनी | अहमदज़ई (PER)"
+        ]
+      }
+    },
+    "validation": {
+      "split": "validation",
+      "rows": 13460,
+      "card_rows": 13460,
+      "row_diff_vs_card": 0,
+      "len_mismatch_rows": 0,
+      "empty_rows": 0,
+      "all_o_rows": 1287,
+      "all_o_share": 0.095617,
+      "length_distribution": {
+        "min": 1,
+        "p25": 12.0,
+        "median": 20.0,
+        "mean": 22.606389301634472,
+        "p75": 30.0,
+        "p95": 48.0,
+        "p99": 68.0,
+        "max": 100
+      },
+      "entity_b_counts": {
+        "PER": 10549,
+        "ORG": 9735,
+        "LOC": 10209
+      },
+      "entity_i_counts": {
+        "PER": 9870,
+        "ORG": 11506,
+        "LOC": 2779
+      },
+      "orphan_i_counts": {
+        "PER": 19,
+        "ORG": 51,
+        "LOC": 4
+      },
+      "total_entities_b": 30493,
+      "total_tokens": 304282,
+      "token_stats": {
+        "empty_str_tokens": 0,
+        "edge_ws_tokens": 0,
+        "ws_inside_tokens": 0,
+        "standalone_punct_tokens": 33044,
+        "attached_punct_tokens": 737,
+        "leading_combining_tokens": 8,
+        "latin_tokens": 1003,
+        "ascii_digit_tokens": 5212,
+        "devanagari_digit_tokens": 121,
+        "zero_width_tokens": 1
+      },
+      "examples": {
+        "ws_inside": [],
+        "attached_punct": [
+          "2,093.5",
+          "2,000",
+          "1,382",
+          "35,036",
+          "40:8"
+        ],
+        "leading_combining": [
+          "'ाषा' in 'ाषा .'",
+          "'ेकला' in 'स्थानीय ेकला और'",
+          "'ृमदारी' in 'ृमदारी के'",
+          "'ैहुनर' in 'अगला ैहुनर हाट'",
+          "'ोने' in 'ोने ,'"
+        ],
+        "latin": [
+          "मोहम्मदVI",
+          "Siwani",
+          "PP",
+          "ISIS",
+          "Dinka"
+        ],
+        "zero_width": [
+          "'फ़्रान्सीसी\\u200e'"
+        ],
+        "spaced_entity": [
+          "गुरकीरत | ंिसंह (PER)",
+          "हिम्मत | ंिसंह (PER)"
+        ]
+      }
+    },
+    "test": {
+      "split": "test",
+      "rows": 867,
+      "card_rows": 437,
+      "row_diff_vs_card": 430,
+      "len_mismatch_rows": 0,
+      "empty_rows": 3,
+      "all_o_rows": 124,
+      "all_o_share": 0.143022,
+      "length_distribution": {
+        "min": 0,
+        "p25": 13.5,
+        "median": 21.0,
+        "mean": 22.94463667820069,
+        "p75": 30.0,
+        "p95": 49.0,
+        "p99": 66.0,
+        "max": 93
+      },
+      "entity_b_counts": {
+        "PER": 788,
+        "ORG": 521,
+        "LOC": 613
+      },
+      "entity_i_counts": {
+        "PER": 747,
+        "ORG": 512,
+        "LOC": 199
+      },
+      "orphan_i_counts": {
+        "PER": 2,
+        "ORG": 4,
+        "LOC": 1
+      },
+      "total_entities_b": 1922,
+      "total_tokens": 19893,
+      "token_stats": {
+        "empty_str_tokens": 0,
+        "edge_ws_tokens": 2,
+        "ws_inside_tokens": 0,
+        "standalone_punct_tokens": 1808,
+        "attached_punct_tokens": 15,
+        "leading_combining_tokens": 0,
+        "latin_tokens": 59,
+        "ascii_digit_tokens": 329,
+        "devanagari_digit_tokens": 9,
+        "zero_width_tokens": 0
+      },
+      "examples": {
+        "ws_inside": [],
+        "attached_punct": [
+          "2,093.50",
+          "2,000",
+          "1,382",
+          "35,036",
+          "#ERROR!"
+        ],
+        "leading_combining": [],
+        "latin": [
+          "मोहम्मदVI",
+          "Siwani",
+          "PP",
+          "ISIS",
+          "Dinka"
+        ],
+        "zero_width": [],
+        "spaced_entity": []
+      }
+    }
+  }
+}
