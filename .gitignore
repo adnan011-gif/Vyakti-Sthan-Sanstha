@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.Python
+.venv/
+venv/
+env/
+
+# Jupyter / Notebooks
+.ipynb_checkpoints/
+
+# Model weights, checkpoints, and large raw/processed caches (go to HF Hub / Drive, never GitHub)
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.ckpt
+*.model
+*.gguf
+checkpoints/
+outputs/
+wandb/
+mlruns/
+data/raw/
+data/processed/
+*.arrow
+*.parquet
+
+# Secrets / env
+.env
+.env.*
+*.key
+*.pem
+huggingface_token*
+hf_token*
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/
