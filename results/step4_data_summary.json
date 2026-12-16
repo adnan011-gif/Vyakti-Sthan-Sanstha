@@ -1,0 +1,320 @@
+{
+  "seed": 42,
+  "subset_size": 20000,
+  "validation_cleaning": {
+    "raw_validation_rows": 13460,
+    "removed_test_overlap": 359,
+    "removed_exact_duplicates": 5,
+    "clean_validation_rows": 13096
+  },
+  "test_rows": 867,
+  "rule_log": [
+    {
+      "rule": "H1_remove_test_overlap",
+      "group": "HYGIENE",
+      "before": 985787,
+      "removed": 46,
+      "after": 985741
+    },
+    {
+      "rule": "H2_remove_validation_overlap",
+      "group": "HYGIENE",
+      "before": 985741,
+      "removed": 1788,
+      "after": 983953
+    },
+    {
+      "rule": "H3_dedupe_exact_duplicates",
+      "group": "HYGIENE",
+      "before": 983953,
+      "removed": 22445,
+      "after": 961508
+    },
+    {
+      "rule": "N1_orphan_i",
+      "group": "NOISE",
+      "before": 961508,
+      "removed": 3721,
+      "after": 957787
+    },
+    {
+      "rule": "N2_over_extended_ge8",
+      "group": "NOISE",
+      "before": 957787,
+      "removed": 15309,
+      "after": 942478
+    },
+    {
+      "rule": "N3_punct_only_or_edge",
+      "group": "NOISE",
+      "before": 942478,
+      "removed": 5493,
+      "after": 936985
+    },
+    {
+      "rule": "N4_function_word_entity",
+      "group": "NOISE",
+      "before": 936985,
+      "removed": 3731,
+      "after": 933254
+    },
+    {
+      "rule": "N5_numeric_only_entity",
+      "group": "NOISE",
+      "before": 933254,
+      "removed": 194,
+      "after": 933060
+    },
+    {
+      "rule": "N6_adjacent_same_b",
+      "group": "NOISE",
+      "before": 933060,
+      "removed": 14646,
+      "after": 918414
+    },
+    {
+      "rule": "N7_broken_devanagari_or_zw",
+      "group": "NOISE",
+      "before": 918414,
+      "removed": 280,
+      "after": 918134
+    },
+    {
+      "rule": "N8_probe_type_confusion",
+      "group": "NOISE",
+      "before": 918134,
+      "removed": 1562,
+      "after": 916572
+    }
+  ],
+  "conflicting_duplicate_groups": {
+    "exact_duplicate_groups": 20128,
+    "exact_groups_conflicting_bio_tags": 0,
+    "exact_groups_conflicting_entities": 0,
+    "exact_rows_in_conflicting_entity_groups": 0,
+    "normalised_duplicate_groups": 51972,
+    "normalised_groups_conflicting_entities": 2940,
+    "normalised_rows_in_conflicting_entity_groups": 6413,
+    "examples": [
+      {
+        "sentence": "वाणिज्य और उद्योग मंत्री श्री पीयूष गोयल ने कहा कि यह एक वास्तविक एकल खिड़की प्रणाली होगी और इसके तहत सभी संबंधित राज्य सरकारों और केंद्रीय मंत्रालयों को बोर्ड में लिया जा रहा है ।",
+        "occurrences": 2,
+        "distinct_entity_outputs": [
+          "{\"entities\": [{\"text\": \"पीयूष गोयल\", \"type\": \"PER\"}, {\"text\": \"केंद्रीय मंत्रालयों\", \"type\": \"ORG\"}]}",
+          "{\"entities\": [{\"text\": \"श्री पीयूष गोयल\", \"type\": \"PER\"}, {\"text\": \"केंद्रीय मंत्रालयों\", \"type\": \"ORG\"}]}"
+        ]
+      },
+      {
+        "sentence": "इसके बाद गुस्साए कांग्रेस के विधायक प्रताप दुधत ने भाजपा के विधायक जगदीश पंचाल पर माइक्रोफोन की छड़ से हमला कर दिया ।",
+        "occurrences": 2,
+        "distinct_entity_outputs": [
+          "{\"entities\": [{\"text\": \"कांग्रेस\", \"type\": \"ORG\"}, {\"text\": \"प्रताप दुधत\", \"type\": \"PER\"}, {\"text\": \"भाजपा के विधायक जगदीश पंचाल\", \"type\": \"PER\"}]}",
+          "{\"entities\": [{\"text\": \"कांग्रेस\", \"type\": \"ORG\"}, {\"text\": \"प्रताप दुधत\", \"type\": \"PER\"}, {\"text\": \"भाजपा\", \"type\": \"ORG\"}, {\"text\": \"जगदीश पंचाल\", \"type\": \"PER\"}]}"
+        ]
+      },
+      {
+        "sentence": "इस अवसर पर एक विशाल जनसमूह को संबोधित करते हुए प्रधानमंत्री ने 19वें कुशोक बाकुला रिनपोचे के महान योगदान का स्मरण किया ।",
+        "occurrences": 2,
+        "distinct_entity_outputs": [
+          "{\"entities\": []}",
+          "{\"entities\": [{\"text\": \"कुशोक बाकुला रिनपोचे\", \"type\": \"PER\"}]}"
+        ]
+      }
+    ]
+  },
+  "distributions": [
+    {
+      "label": "Raw train",
+      "rows": 985787,
+      "all_o_rows": 94350,
+      "all_o_share": 0.09571,
+      "total_entities": 2190087,
+      "entities_per_row": 2.2217,
+      "entity_type_mix": {
+        "PER": {
+          "count": 768300,
+          "share": 0.350808
+        },
+        "ORG": {
+          "count": 690196,
+          "share": 0.315145
+        },
+        "LOC": {
+          "count": 731591,
+          "share": 0.334047
+        }
+      },
+      "sentence_length_tokens": {
+        "min": 1,
+        "p25": 12.0,
+        "median": 20.0,
+        "mean": 22.35,
+        "p75": 30.0,
+        "p95": 48.0,
+        "p99": 67.0,
+        "max": 100
+      }
+    },
+    {
+      "label": "Hygiene-only pool (ablation source)",
+      "rows": 961508,
+      "all_o_rows": 93340,
+      "all_o_share": 0.097077,
+      "total_entities": 2131146,
+      "entities_per_row": 2.2165,
+      "entity_type_mix": {
+        "PER": {
+          "count": 749747,
+          "share": 0.351805
+        },
+        "ORG": {
+          "count": 671523,
+          "share": 0.315099
+        },
+        "LOC": {
+          "count": 709876,
+          "share": 0.333096
+        }
+      },
+      "sentence_length_tokens": {
+        "min": 1,
+        "p25": 12.0,
+        "median": 20.0,
+        "mean": 22.3,
+        "p75": 30.0,
+        "p95": 47.0,
+        "p99": 67.0,
+        "max": 100
+      }
+    },
+    {
+      "label": "Filtered pool (Hygiene + Noise)",
+      "rows": 916572,
+      "all_o_rows": 93340,
+      "all_o_share": 0.101836,
+      "total_entities": 1917147,
+      "entities_per_row": 2.0916,
+      "entity_type_mix": {
+        "PER": {
+          "count": 658546,
+          "share": 0.343503
+        },
+        "ORG": {
+          "count": 602520,
+          "share": 0.314279
+        },
+        "LOC": {
+          "count": 656081,
+          "share": 0.342217
+        }
+      },
+      "sentence_length_tokens": {
+        "min": 1,
+        "p25": 12.0,
+        "median": 19.0,
+        "mean": 21.77,
+        "p75": 29.0,
+        "p95": 46.0,
+        "p99": 63.0,
+        "max": 100
+      }
+    },
+    {
+      "label": "Filtered train subset (N=20,000)",
+      "rows": 20000,
+      "all_o_rows": 2066,
+      "all_o_share": 0.1033,
+      "total_entities": 41787,
+      "entities_per_row": 2.0894,
+      "entity_type_mix": {
+        "PER": {
+          "count": 14551,
+          "share": 0.348218
+        },
+        "ORG": {
+          "count": 12968,
+          "share": 0.310336
+        },
+        "LOC": {
+          "count": 14268,
+          "share": 0.341446
+        }
+      },
+      "sentence_length_tokens": {
+        "min": 1,
+        "p25": 12.0,
+        "median": 19.0,
+        "mean": 21.74,
+        "p75": 29.0,
+        "p95": 46.0,
+        "p99": 64.0,
+        "max": 100
+      }
+    },
+    {
+      "label": "Unfiltered ablation subset (N=20,000)",
+      "rows": 20000,
+      "all_o_rows": 1907,
+      "all_o_share": 0.09535,
+      "total_entities": 44595,
+      "entities_per_row": 2.2298,
+      "entity_type_mix": {
+        "PER": {
+          "count": 15939,
+          "share": 0.357417
+        },
+        "ORG": {
+          "count": 14031,
+          "share": 0.314632
+        },
+        "LOC": {
+          "count": 14625,
+          "share": 0.327952
+        }
+      },
+      "sentence_length_tokens": {
+        "min": 1,
+        "p25": 12.0,
+        "median": 19.0,
+        "mean": 22.2,
+        "p75": 29.0,
+        "p95": 48.0,
+        "p99": 67.0,
+        "max": 100
+      }
+    }
+  ],
+  "gpu_time_budget": {
+    "model_id": "Qwen/Qwen2.5-1.5B-Instruct",
+    "subset_size": 20000,
+    "epochs": 1,
+    "max_seq_len": 768,
+    "sentence_qwen_tokens": {
+      "mean": 97.5,
+      "median": 86.0,
+      "p95": 210.0,
+      "p99": 294.0,
+      "max": 515
+    },
+    "sft_example_qwen_tokens": {
+      "mean": 265.54,
+      "median": 248.0,
+      "p95": 431.0,
+      "p99": 575.01,
+      "max": 1091,
+      "rows_exceeding_cap": 23,
+      "share_exceeding_cap": 0.00115
+    },
+    "effective_mean_tokens_per_example": 265.43,
+    "tokens_per_run": 5308673,
+    "estimated_t4_hours_per_run_range": [
+      0.492,
+      0.737
+    ],
+    "planned_runs": 3,
+    "estimated_t4_hours_total_3_runs_range": [
+      1.475,
+      2.212
+    ]
+  }
+}

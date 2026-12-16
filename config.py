@@ -28,8 +28,10 @@ BASE_MODEL_ID = "Qwen/Qwen2.5-1.5B-Instruct"
 BASE_MODEL_TOTAL_PARAMS = 1_543_714_304
 BASE_MODEL_LICENSE = "apache-2.0"
 
-# Decoding defaults (shared between baseline and fine-tuned evaluation)
+# Decoding & data/training defaults
 MAX_NEW_TOKENS = 256
 DO_SAMPLE = False
 EVAL_BATCH_SIZE = 16
 BASELINE_VAL_SAMPLE_SIZE = 200
+TRAIN_SUBSET_SIZE = 20_000
+MAX_SEQ_LEN = 768

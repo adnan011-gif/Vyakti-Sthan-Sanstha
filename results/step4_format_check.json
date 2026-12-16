@@ -1,0 +1,47 @@
+{
+  "status": "PASS",
+  "schema_checks": {
+    "train_filtered": {
+      "rows": 20000,
+      "invalid_json": 0,
+      "substring_misses": 0,
+      "internal_exact_dups": 0
+    },
+    "train_ablation_unfiltered": {
+      "rows": 20000,
+      "invalid_json": 0,
+      "substring_misses": 0,
+      "internal_exact_dups": 0
+    },
+    "validation": {
+      "rows": 13096,
+      "invalid_json": 0,
+      "substring_misses": 0,
+      "internal_exact_dups": 0
+    },
+    "test": {
+      "rows": 867,
+      "invalid_json": 0,
+      "substring_misses": 0,
+      "internal_exact_dups": 3
+    }
+  },
+  "leakage_checks": {
+    "train_filtered": {
+      "test_exact_matches": 0,
+      "test_norm_matches": 0,
+      "val_exact_matches": 0,
+      "val_norm_matches": 0
+    },
+    "train_ablation_unfiltered": {
+      "test_exact_matches": 0,
+      "test_norm_matches": 0,
+      "val_exact_matches": 0,
+      "val_norm_matches": 0
+    },
+    "validation": {
+      "test_exact_matches": 0,
+      "test_norm_matches": 0
+    }
+  }
+}
