@@ -224,3 +224,70 @@ def normalize_text(tokens: Sequence[str]) -> str:
     nfc = unicodedata.normalize("NFC", " ".join(tokens))
     no_punct = "".join(" " if unicodedata.category(ch).startswith("P") else ch for ch in nfc)
     return " ".join(no_punct.split())
+
+
+def build_clean_validation_rows(
+    ds: DatasetDict,
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Clean validation split: remove test overlaps (exact or normalised), then dedupe exact duplicates."""
+    label_feature = get_label_feature(ds)
+    test_exact = {tuple(t) for t in ds["test"]["tokens"]}
+    test_norm = {normalize_text(t) for t in ds["test"]["tokens"] if normalize_text(t)}
+
+    raw_count = len(ds["validation"])
+    removed_test_overlap = 0
+    removed_exact_dup = 0
+    seen_exact: set[tuple[str, ...]] = set()
+    clean_rows: list[dict[str, Any]] = []
+
+    for tokens, tag_ids in zip(ds["validation"]["tokens"], ds["validation"]["ner_tags"]):
+        ex_key = tuple(tokens)
+        nm_key = normalize_text(tokens)
+        if ex_key in test_exact or (nm_key != "" and nm_key in test_norm):
+            removed_test_overlap += 1
+            continue
+        if ex_key in seen_exact:
+            removed_exact_dup += 1
+            continue
+        seen_exact.add(ex_key)
+
+        tag_names = tags_to_names(tag_ids, label_feature)
+        entities, _ = bio_to_entities(tokens, tag_names)
+        clean_rows.append(
+            {
+                "tokens": list(tokens),
+                "tag_names": tag_names,
+                "sentence": tokens_to_sentence(tokens),
+                "entities": entities,
+                "target_json": entities_to_json(entities),
+            }
+        )
+
+    stats = {
+        "raw_validation_rows": raw_count,
+        "removed_test_overlap": removed_test_overlap,
+        "removed_exact_duplicates": removed_exact_dup,
+        "clean_validation_rows": len(clean_rows),
+    }
+    return clean_rows, stats
+
+
+def build_test_rows(ds: DatasetDict) -> list[dict[str, Any]]:
+    """Build gold test rows preserving all 867 rows in exact original order."""
+    label_feature = get_label_feature(ds)
+    rows: list[dict[str, Any]] = []
+    for idx, (tokens, tag_ids) in enumerate(zip(ds["test"]["tokens"], ds["test"]["ner_tags"])):
+        tag_names = tags_to_names(tag_ids, label_feature)
+        entities, _ = bio_to_entities(tokens, tag_names)
+        rows.append(
+            {
+                "test_idx": idx,
+                "tokens": list(tokens),
+                "tag_names": tag_names,
+                "sentence": tokens_to_sentence(tokens),
+                "entities": entities,
+                "target_json": entities_to_json(entities),
+            }
+        )
+    assert len(rows) == 867, f"Expected 867 test rows, got {len(rows)}"
+    return rows

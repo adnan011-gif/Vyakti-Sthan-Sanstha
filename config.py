@@ -23,6 +23,13 @@ ENTITY_TYPES = ("PER", "ORG", "LOC")
 HF_MODEL_REPO_NAME = "vyakti-sthan-sanstha-lora"
 HF_DATASET_REPO_NAME = "vyakti-sthan-sanstha-data"
 
+# Model (strictly < 2B total parameters, Apache-2.0)
+BASE_MODEL_ID = "Qwen/Qwen2.5-1.5B-Instruct"
+BASE_MODEL_TOTAL_PARAMS = 1_543_714_304
+BASE_MODEL_LICENSE = "apache-2.0"
+
 # Decoding defaults (shared between baseline and fine-tuned evaluation)
 MAX_NEW_TOKENS = 256
 DO_SAMPLE = False
+EVAL_BATCH_SIZE = 16
+BASELINE_VAL_SAMPLE_SIZE = 200
