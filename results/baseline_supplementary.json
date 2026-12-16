@@ -1,0 +1,169 @@
+{
+  "verification": {
+    "predictions_file": "results/baseline_predictions.jsonl",
+    "prediction_lines": 867,
+    "test_order_verified": true,
+    "rescore_matches_baseline_json_exactly": true,
+    "avg_tokens_per_hindi_test_sentence_verified": 102.359,
+    "avg_tokens_definition": "Mean of len(tokenizer.encode(sentence, add_special_tokens=False)) over all 867 Hindi test sentences using Qwen/Qwen2.5-1.5B-Instruct tokenizer, without prompt or chat template."
+  },
+  "main_reported_baseline_all_rows": {
+    "note": "Primary baseline score over all 867 test rows; invalid-JSON outputs are counted as empty predictions [].",
+    "n_rows": 867,
+    "invalid_json_count": 128,
+    "invalid_json_share": 0.147636,
+    "overall": {
+      "tp": 738,
+      "fp": 1148,
+      "fn": 1191,
+      "precision": 0.391304,
+      "recall": 0.382582,
+      "f1": 0.386894
+    },
+    "per_type": {
+      "PER": {
+        "tp": 321,
+        "fp": 392,
+        "fn": 469,
+        "precision": 0.45021,
+        "recall": 0.406329,
+        "f1": 0.427146
+      },
+      "ORG": {
+        "tp": 183,
+        "fp": 447,
+        "fn": 342,
+        "precision": 0.290476,
+        "recall": 0.348571,
+        "f1": 0.316883
+      },
+      "LOC": {
+        "tp": 234,
+        "fp": 309,
+        "fn": 380,
+        "precision": 0.430939,
+        "recall": 0.381107,
+        "f1": 0.404494
+      }
+    }
+  },
+  "valid_json_rows_only": {
+    "note": "Supplementary score restricted to the subset of rows with strictly valid JSON schema.",
+    "n_rows": 739,
+    "share_of_test_rows": 0.852364,
+    "score": {
+      "n_rows": 739,
+      "valid_json_count": 739,
+      "invalid_json_count": 0,
+      "invalid_json_share": 0.0,
+      "invalid_reasons": {},
+      "exact_row_match_count": 128,
+      "exact_row_match_share": 0.173207,
+      "overall": {
+        "tp": 738,
+        "fp": 1148,
+        "fn": 768,
+        "precision": 0.391304,
+        "recall": 0.49004,
+        "f1": 0.435142
+      },
+      "per_type": {
+        "PER": {
+          "tp": 321,
+          "fp": 392,
+          "fn": 289,
+          "precision": 0.45021,
+          "recall": 0.52623,
+          "f1": 0.485261
+        },
+        "ORG": {
+          "tp": 183,
+          "fp": 447,
+          "fn": 215,
+          "precision": 0.290476,
+          "recall": 0.459799,
+          "f1": 0.356031
+        },
+        "LOC": {
+          "tp": 234,
+          "fp": 309,
+          "fn": 264,
+          "precision": 0.430939,
+          "recall": 0.46988,
+          "f1": 0.449568
+        }
+      },
+      "matching_rules": {
+        "text_normalization": "Unicode NFC + strip + single-space whitespace collapse",
+        "matching": "Exact (normalized_text, type) multiset (Counter) match per sentence",
+        "invalid_json_handling": "Counted in invalid_json_share and scored as empty predictions []",
+        "overall_aggregation": "Micro-averaged across PER, ORG, LOC"
+      }
+    },
+    "bootstrap_ci": {
+      "n_bootstrap": 1000,
+      "seed": 42,
+      "overall_f1": {
+        "mean": 0.435006,
+        "std": 0.013797,
+        "ci95_low": 0.408898,
+        "ci95_high": 0.461247
+      },
+      "per_type_f1": {
+        "PER": {
+          "mean": 0.484422,
+          "std": 0.021157,
+          "ci95_low": 0.442042,
+          "ci95_high": 0.523104
+        },
+        "ORG": {
+          "mean": 0.356613,
+          "std": 0.021031,
+          "ci95_low": 0.313992,
+          "ci95_high": 0.394901
+        },
+        "LOC": {
+          "mean": 0.448833,
+          "std": 0.027129,
+          "ci95_low": 0.396134,
+          "ci95_high": 0.50218
+        }
+      }
+    }
+  },
+  "invalid_json_rows_analysis": {
+    "n_rows": 128,
+    "share_of_test_rows": 0.147636,
+    "invalid_reasons": {
+      "json_decode_error": 34,
+      "invalid_type": 94
+    },
+    "invalid_rows_with_zero_gold_entities": 13,
+    "invalid_rows_with_nonzero_gold_entities": 115,
+    "gold_entities_in_invalid_rows_total": 423,
+    "gold_entities_total_test": 1929,
+    "share_of_all_gold_entities_lost_to_invalid_json": 0.219285,
+    "gold_entities_in_invalid_rows_by_type": {
+      "PER": 180,
+      "ORG": 127,
+      "LOC": 116
+    },
+    "top_invented_invalid_types": {
+      "NUM": 39,
+      "DATE": 38,
+      "VERB": 14,
+      "TITLE": 13,
+      "DAY": 9,
+      "MISC": 7,
+      "OTHER": 5,
+      "PROD": 5,
+      "EVENT": 5,
+      "NOUN": 5,
+      "O": 4,
+      "NORP": 4,
+      "PERSON": 4,
+      "PUNCT": 4,
+      "INTENT": 2
+    }
+  }
+}

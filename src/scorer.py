@@ -331,9 +331,9 @@ def paired_bootstrap_test(
     }
 
 
-def load_jsonl(path: Path) -> list[str]:
+def load_jsonl(path: Path | str) -> list[str]:
     """Read raw lines from a JSONL file (preserving exact order and invalid lines)."""
-    return path.read_text(encoding="utf-8").splitlines()
+    return Path(path).read_text(encoding="utf-8").splitlines()
 
 
 def main() -> None:
@@ -343,7 +343,10 @@ def main() -> None:
     parser.add_argument("--bootstrap", type=int, default=1000, help="Bootstrap replicates")
     args = parser.parse_args()
 
-    gold_lines = [json.loads(line) for line in load_jsonl(args.gold)]
+    gold_lines = [
+        {"entities": obj["entities"]} if isinstance(obj, dict) and "entities" in obj else obj
+        for obj in (json.loads(line) for line in load_jsonl(args.gold))
+    ]
     pred_lines = load_jsonl(args.pred)
 
     result = score_predictions(gold_lines, pred_lines)

@@ -1,0 +1,232 @@
+{
+  "model_id": "Qwen/Qwen2.5-1.5B-Instruct",
+  "base_model_total_params": 1543714304,
+  "base_model_license": "apache-2.0",
+  "gpu_type": "Tesla T4",
+  "device_capability": [
+    7,
+    5
+  ],
+  "precision": "fp16",
+  "torch_dtype": "torch.float16",
+  "decoding": {
+    "do_sample": false,
+    "max_new_tokens": 256,
+    "batch_size": 16,
+    "early_stop_on_json_close": true
+  },
+  "is_smoke_run": false,
+  "test_limit": null,
+  "validation_cleaning": {
+    "raw_validation_rows": 13460,
+    "removed_test_overlap": 359,
+    "removed_exact_duplicates": 5,
+    "clean_validation_rows": 13096
+  },
+  "prompt_selection_on_validation": {
+    "zero_shot": {
+      "few_shot": false,
+      "val_sample_size": 200,
+      "inference_time_sec": 134.224,
+      "avg_prompt_tokens": 222.32,
+      "score": {
+        "n_rows": 200,
+        "valid_json_count": 156,
+        "invalid_json_count": 44,
+        "invalid_json_share": 0.22,
+        "invalid_reasons": {
+          "invalid_type": 26,
+          "json_decode_error": 18
+        },
+        "exact_row_match_count": 9,
+        "exact_row_match_share": 0.045,
+        "overall": {
+          "tp": 152,
+          "fp": 550,
+          "fn": 286,
+          "precision": 0.216524,
+          "recall": 0.347032,
+          "f1": 0.266667
+        },
+        "per_type": {
+          "PER": {
+            "tp": 52,
+            "fp": 184,
+            "fn": 121,
+            "precision": 0.220339,
+            "recall": 0.300578,
+            "f1": 0.254279
+          },
+          "ORG": {
+            "tp": 39,
+            "fp": 195,
+            "fn": 78,
+            "precision": 0.166667,
+            "recall": 0.333333,
+            "f1": 0.222222
+          },
+          "LOC": {
+            "tp": 61,
+            "fp": 171,
+            "fn": 87,
+            "precision": 0.262931,
+            "recall": 0.412162,
+            "f1": 0.321053
+          }
+        },
+        "matching_rules": {
+          "text_normalization": "Unicode NFC + strip + single-space whitespace collapse",
+          "matching": "Exact (normalized_text, type) multiset (Counter) match per sentence",
+          "invalid_json_handling": "Counted in invalid_json_share and scored as empty predictions []",
+          "overall_aggregation": "Micro-averaged across PER, ORG, LOC"
+        }
+      }
+    },
+    "few_shot": {
+      "few_shot": true,
+      "val_sample_size": 200,
+      "inference_time_sec": 162.686,
+      "avg_prompt_tokens": 560.33,
+      "score": {
+        "n_rows": 200,
+        "valid_json_count": 172,
+        "invalid_json_count": 28,
+        "invalid_json_share": 0.14,
+        "invalid_reasons": {
+          "invalid_type": 20,
+          "json_decode_error": 8
+        },
+        "exact_row_match_count": 23,
+        "exact_row_match_share": 0.115,
+        "overall": {
+          "tp": 167,
+          "fp": 260,
+          "fn": 271,
+          "precision": 0.391101,
+          "recall": 0.381279,
+          "f1": 0.386127
+        },
+        "per_type": {
+          "PER": {
+            "tp": 85,
+            "fp": 107,
+            "fn": 88,
+            "precision": 0.442708,
+            "recall": 0.491329,
+            "f1": 0.465753
+          },
+          "ORG": {
+            "tp": 27,
+            "fp": 94,
+            "fn": 90,
+            "precision": 0.22314,
+            "recall": 0.230769,
+            "f1": 0.226891
+          },
+          "LOC": {
+            "tp": 55,
+            "fp": 59,
+            "fn": 93,
+            "precision": 0.482456,
+            "recall": 0.371622,
+            "f1": 0.419847
+          }
+        },
+        "matching_rules": {
+          "text_normalization": "Unicode NFC + strip + single-space whitespace collapse",
+          "matching": "Exact (normalized_text, type) multiset (Counter) match per sentence",
+          "invalid_json_handling": "Counted in invalid_json_share and scored as empty predictions []",
+          "overall_aggregation": "Micro-averaged across PER, ORG, LOC"
+        }
+      }
+    }
+  },
+  "chosen_prompt_mode": "few_shot",
+  "test_rows": 867,
+  "avg_tokens_per_hindi_test_sentence": 102.359,
+  "avg_prompt_tokens_per_test_row": 558.83,
+  "total_inference_time_sec": 724.838,
+  "test_metrics": {
+    "n_rows": 867,
+    "valid_json_count": 739,
+    "invalid_json_count": 128,
+    "invalid_json_share": 0.147636,
+    "invalid_reasons": {
+      "json_decode_error": 34,
+      "invalid_type": 94
+    },
+    "exact_row_match_count": 128,
+    "exact_row_match_share": 0.147636,
+    "overall": {
+      "tp": 738,
+      "fp": 1148,
+      "fn": 1191,
+      "precision": 0.391304,
+      "recall": 0.382582,
+      "f1": 0.386894
+    },
+    "per_type": {
+      "PER": {
+        "tp": 321,
+        "fp": 392,
+        "fn": 469,
+        "precision": 0.45021,
+        "recall": 0.406329,
+        "f1": 0.427146
+      },
+      "ORG": {
+        "tp": 183,
+        "fp": 447,
+        "fn": 342,
+        "precision": 0.290476,
+        "recall": 0.348571,
+        "f1": 0.316883
+      },
+      "LOC": {
+        "tp": 234,
+        "fp": 309,
+        "fn": 380,
+        "precision": 0.430939,
+        "recall": 0.381107,
+        "f1": 0.404494
+      }
+    },
+    "matching_rules": {
+      "text_normalization": "Unicode NFC + strip + single-space whitespace collapse",
+      "matching": "Exact (normalized_text, type) multiset (Counter) match per sentence",
+      "invalid_json_handling": "Counted in invalid_json_share and scored as empty predictions []",
+      "overall_aggregation": "Micro-averaged across PER, ORG, LOC"
+    }
+  },
+  "test_bootstrap_ci": {
+    "n_bootstrap": 1000,
+    "seed": 42,
+    "overall_f1": {
+      "mean": 0.387012,
+      "std": 0.013981,
+      "ci95_low": 0.359152,
+      "ci95_high": 0.414491
+    },
+    "per_type_f1": {
+      "PER": {
+        "mean": 0.427657,
+        "std": 0.02188,
+        "ci95_low": 0.38132,
+        "ci95_high": 0.469881
+      },
+      "ORG": {
+        "mean": 0.316656,
+        "std": 0.020139,
+        "ci95_low": 0.278018,
+        "ci95_high": 0.355828
+      },
+      "LOC": {
+        "mean": 0.403617,
+        "std": 0.026238,
+        "ci95_low": 0.352505,
+        "ci95_high": 0.453533
+      }
+    }
+  },
+  "predictions_file": "results/baseline_predictions.jsonl"
+}
