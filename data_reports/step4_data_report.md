@@ -48,15 +48,15 @@ Built reproducibly by `src/prepare_data.py` following [step4_decisions.md](step4
 | Raw train | 985,787 | 94,350 (9.57%) | 2,190,087 | 2.222 | 35.08% | 31.51% | 33.40% | 1 / 20 / 22.35 / 48 / 100 |
 | Hygiene-only pool (ablation source) | 961,508 | 93,340 (9.71%) | 2,131,146 | 2.216 | 35.18% | 31.51% | 33.31% | 1 / 20 / 22.30 / 47 / 100 |
 | Filtered pool (Hygiene + Noise) | 916,572 | 93,340 (10.18%) | 1,917,147 | 2.092 | 34.35% | 31.43% | 34.22% | 1 / 19 / 21.77 / 46 / 100 |
-| Filtered train subset (N=20,000) | 20,000 | 2,066 (10.33%) | 41,787 | 2.089 | 34.82% | 31.03% | 34.14% | 1 / 19 / 21.74 / 46 / 100 |
-| Unfiltered ablation subset (N=20,000) | 20,000 | 1,907 (9.54%) | 44,595 | 2.230 | 35.74% | 31.46% | 32.80% | 1 / 19 / 22.20 / 48 / 100 |
+| Filtered train subset (N=20,000) | 20,000 | 2,025 (10.12%) | 42,057 | 2.103 | 34.37% | 31.31% | 34.32% | 1 / 19 / 21.85 / 46 / 100 |
+| Unfiltered ablation subset (N=20,000) | 20,000 | 1,940 (9.70%) | 43,719 | 2.186 | 34.91% | 31.76% | 33.34% | 2 / 20 / 22.22 / 48 / 100 |
 
 ## 4. Training Size & T4 GPU Time-Budget Estimate
 
 - **Chosen training size (`N`)**: **`20,000`** rows (1 epoch; paired with `20,000`-row unfiltered ablation set from the hygiene-cleaned pool).
 - **Tokenizer**: `Qwen/Qwen2.5-1.5B-Instruct`
-- **Sentence tokens (Qwen)**: mean `97.5`, median `86.0`, p95 `210.0`, p99 `294.0`, max `515`
-- **Formatted SFT example tokens (system + sentence + chat template + target JSON)**: mean `265.54`, median `248.0`, p95 `431.0`, p99 `575.01`, max `1091`
-- **Sequence length cap (`MAX_SEQ_LEN`)**: **`768`** tokens (`23` / 20,000 = `0.115%` exceed cap).
-- **Effective tokens per training run**: `5,308,673` tokens.
-- **Estimated free-tier T4 (16 GB) GPU time** (at conservative 2,000–3,000 tok/s with QLoRA/LoRA + grad checkpointing): **`0.49–0.74 hours` per run** (`1.48–2.21 hours` total across 3 planned runs: 2 filtered seeds + 1 unfiltered ablation).
+- **Sentence tokens (Qwen)**: mean `98.11`, median `87.0`, p95 `211.0`, p99 `294.01`, max `505`
+- **Formatted SFT example tokens (system + sentence + chat template + target JSON)**: mean `266.56`, median `248.0`, p95 `433.0`, p99 `587.0`, max `1189`
+- **Sequence length cap (`MAX_SEQ_LEN`)**: **`768`** tokens (`34` / 20,000 = `0.170%` exceed cap).
+- **Effective tokens per training run**: `5,328,267` tokens.
+- **Estimated free-tier T4 (16 GB) GPU time** (at conservative 2,000–3,000 tok/s with QLoRA/LoRA + grad checkpointing): **`0.49–0.74 hours` per run** (`1.48–2.22 hours` total across 3 planned runs: 2 filtered seeds + 1 unfiltered ablation).

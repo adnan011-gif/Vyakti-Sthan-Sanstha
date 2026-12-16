@@ -56,7 +56,9 @@ def run_format_and_leakage_checks() -> dict[str, Any]:
         invalid_json = 0
         substring_misses = 0
         seen_exact: set[tuple[str, ...]] = set()
+        seen_norm: set[str] = set()
         exact_dups = 0
+        norm_dups = 0
         for r in rows:
             ok, ents, _ = parse_prediction(r["target_json"])
             if not ok:
@@ -70,17 +72,25 @@ def run_format_and_leakage_checks() -> dict[str, Any]:
             if key in seen_exact:
                 exact_dups += 1
             seen_exact.add(key)
+            nm = normalize_text(r["tokens"])
+            if nm:
+                if nm in seen_norm:
+                    norm_dups += 1
+                seen_norm.add(nm)
 
         assert invalid_json == 0, f"{name} has {invalid_json} invalid JSON targets"
         assert substring_misses == 0, f"{name} has {substring_misses} entities not found in sentence"
         if name != "test":
             assert exact_dups == 0, f"{name} has {exact_dups} internal exact duplicates"
+        if name.startswith("train_"):
+            assert norm_dups == 0, f"{name} has {norm_dups} internal normalised-text duplicates"
 
         schema_stats[name] = {
             "rows": len(rows),
             "invalid_json": invalid_json,
             "substring_misses": substring_misses,
             "internal_exact_dups": exact_dups,
+            "internal_norm_dups": norm_dups,
         }
 
     # 4. Programmatic zero-leakage check (exact tokens AND normalised text)

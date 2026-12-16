@@ -401,6 +401,31 @@ def _write_step4_report(summary: dict[str, Any], out_path: Path) -> None:
     out_path.write_text("\n".join(lines), encoding="utf-8")
 
 
+def _sample_unique_norm(
+    pool: list[dict[str, Any]],
+    k: int,
+    seed: int,
+) -> list[dict[str, Any]]:
+    """Deterministically sample k rows from pool with zero normalised-text duplicates."""
+    rng = random.Random(seed)
+    indices = list(range(len(pool)))
+    rng.shuffle(indices)
+    chosen: list[dict[str, Any]] = []
+    seen_norm: set[str] = set()
+    for idx in indices:
+        row = pool[idx]
+        nm = normalize_text(row["tokens"])
+        if nm in seen_norm:
+            continue
+        seen_norm.add(nm)
+        chosen.append(row)
+        if len(chosen) == k:
+            break
+    if len(chosen) < k:
+        raise RuntimeError(f"Only {len(chosen)} unique-norm rows available, needed {k}")
+    return chosen
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build Step 4 filtered, ablation, val, and test JSONL sets.")
     parser.add_argument("--subset-size", type=int, default=config.TRAIN_SUBSET_SIZE)
@@ -535,12 +560,10 @@ def main() -> None:
     filtered_pool = [r for (r, _) in current]
     filtered_pool_stats = _compute_split_stats(filtered_pool, "Filtered pool (Hygiene + Noise)")
 
-    # Subsample equal-sized training sets with fixed SEED=42
-    rng_filt = random.Random(config.SEED)
-    train_filtered = rng_filt.sample(filtered_pool, min(args.subset_size, len(filtered_pool)))
-
-    rng_abl = random.Random(config.SEED)
-    train_ablation = rng_abl.sample(hygiene_pool, min(args.subset_size, len(hygiene_pool)))
+    # Subsample equal-sized training sets with fixed SEED=42 and zero normalised-text duplicates
+    target_n = min(args.subset_size, len(filtered_pool), len(hygiene_pool))
+    train_filtered = _sample_unique_norm(filtered_pool, target_n, config.SEED)
+    train_ablation = _sample_unique_norm(hygiene_pool, target_n, config.SEED)
 
     filtered_sub_stats = _compute_split_stats(
         train_filtered, f"Filtered train subset (N={len(train_filtered):,})"

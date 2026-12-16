@@ -222,29 +222,29 @@
     {
       "label": "Filtered train subset (N=20,000)",
       "rows": 20000,
-      "all_o_rows": 2066,
-      "all_o_share": 0.1033,
-      "total_entities": 41787,
-      "entities_per_row": 2.0894,
+      "all_o_rows": 2025,
+      "all_o_share": 0.10125,
+      "total_entities": 42057,
+      "entities_per_row": 2.1029,
       "entity_type_mix": {
         "PER": {
-          "count": 14551,
-          "share": 0.348218
+          "count": 14456,
+          "share": 0.343724
         },
         "ORG": {
-          "count": 12968,
-          "share": 0.310336
+          "count": 13166,
+          "share": 0.313051
         },
         "LOC": {
-          "count": 14268,
-          "share": 0.341446
+          "count": 14435,
+          "share": 0.343225
         }
       },
       "sentence_length_tokens": {
         "min": 1,
         "p25": 12.0,
         "median": 19.0,
-        "mean": 21.74,
+        "mean": 21.85,
         "p75": 29.0,
         "p95": 46.0,
         "p99": 64.0,
@@ -254,32 +254,32 @@
     {
       "label": "Unfiltered ablation subset (N=20,000)",
       "rows": 20000,
-      "all_o_rows": 1907,
-      "all_o_share": 0.09535,
-      "total_entities": 44595,
-      "entities_per_row": 2.2298,
+      "all_o_rows": 1940,
+      "all_o_share": 0.097,
+      "total_entities": 43719,
+      "entities_per_row": 2.186,
       "entity_type_mix": {
         "PER": {
-          "count": 15939,
-          "share": 0.357417
+          "count": 15262,
+          "share": 0.349093
         },
         "ORG": {
-          "count": 14031,
-          "share": 0.314632
+          "count": 13883,
+          "share": 0.317551
         },
         "LOC": {
-          "count": 14625,
-          "share": 0.327952
+          "count": 14574,
+          "share": 0.333356
         }
       },
       "sentence_length_tokens": {
-        "min": 1,
+        "min": 2,
         "p25": 12.0,
-        "median": 19.0,
-        "mean": 22.2,
+        "median": 20.0,
+        "mean": 22.22,
         "p75": 29.0,
         "p95": 48.0,
-        "p99": 67.0,
+        "p99": 66.0,
         "max": 100
       }
     }
@@ -290,31 +290,31 @@
     "epochs": 1,
     "max_seq_len": 768,
     "sentence_qwen_tokens": {
-      "mean": 97.5,
-      "median": 86.0,
-      "p95": 210.0,
-      "p99": 294.0,
-      "max": 515
+      "mean": 98.11,
+      "median": 87.0,
+      "p95": 211.0,
+      "p99": 294.01,
+      "max": 505
     },
     "sft_example_qwen_tokens": {
-      "mean": 265.54,
+      "mean": 266.56,
       "median": 248.0,
-      "p95": 431.0,
-      "p99": 575.01,
-      "max": 1091,
-      "rows_exceeding_cap": 23,
-      "share_exceeding_cap": 0.00115
+      "p95": 433.0,
+      "p99": 587.0,
+      "max": 1189,
+      "rows_exceeding_cap": 34,
+      "share_exceeding_cap": 0.0017
     },
-    "effective_mean_tokens_per_example": 265.43,
-    "tokens_per_run": 5308673,
+    "effective_mean_tokens_per_example": 266.41,
+    "tokens_per_run": 5328267,
     "estimated_t4_hours_per_run_range": [
-      0.492,
-      0.737
+      0.493,
+      0.74
     ],
     "planned_runs": 3,
     "estimated_t4_hours_total_3_runs_range": [
-      1.475,
-      2.212
+      1.48,
+      2.22
     ]
   }
 }
