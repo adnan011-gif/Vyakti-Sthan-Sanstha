@@ -131,6 +131,92 @@
       }
     }
   },
+  "lenient_drop_invalid_types_all_rows": {
+    "note": "Supplementary lenient score across all 867 rows: entities with non-PER/ORG/LOC types are dropped while keeping valid entities in the same row; undecodable JSON rows still count as empty [].",
+    "n_rows": 867,
+    "rows_recovered_from_invalid_type": 94,
+    "score": {
+      "n_rows": 867,
+      "valid_json_count": 833,
+      "invalid_json_count": 34,
+      "invalid_json_share": 0.039216,
+      "invalid_reasons": {
+        "json_decode_error": 34
+      },
+      "exact_row_match_count": 144,
+      "exact_row_match_share": 0.16609,
+      "overall": {
+        "tp": 846,
+        "fp": 1346,
+        "fn": 1083,
+        "precision": 0.385949,
+        "recall": 0.438569,
+        "f1": 0.41058
+      },
+      "per_type": {
+        "PER": {
+          "tp": 354,
+          "fp": 448,
+          "fn": 436,
+          "precision": 0.441397,
+          "recall": 0.448101,
+          "f1": 0.444724
+        },
+        "ORG": {
+          "tp": 220,
+          "fp": 528,
+          "fn": 305,
+          "precision": 0.294118,
+          "recall": 0.419048,
+          "f1": 0.34564
+        },
+        "LOC": {
+          "tp": 272,
+          "fp": 370,
+          "fn": 342,
+          "precision": 0.423676,
+          "recall": 0.442997,
+          "f1": 0.433121
+        }
+      },
+      "matching_rules": {
+        "text_normalization": "Unicode NFC + strip + single-space whitespace collapse",
+        "matching": "Exact (normalized_text, type) multiset (Counter) match per sentence",
+        "invalid_json_handling": "Counted in invalid_json_share and scored as empty predictions []",
+        "overall_aggregation": "Micro-averaged across PER, ORG, LOC"
+      }
+    },
+    "bootstrap_ci": {
+      "n_bootstrap": 1000,
+      "seed": 42,
+      "overall_f1": {
+        "mean": 0.410577,
+        "std": 0.01335,
+        "ci95_low": 0.384646,
+        "ci95_high": 0.435889
+      },
+      "per_type_f1": {
+        "PER": {
+          "mean": 0.445125,
+          "std": 0.021027,
+          "ci95_low": 0.40161,
+          "ci95_high": 0.486389
+        },
+        "ORG": {
+          "mean": 0.345367,
+          "std": 0.019217,
+          "ci95_low": 0.307896,
+          "ci95_high": 0.381117
+        },
+        "LOC": {
+          "mean": 0.432215,
+          "std": 0.024134,
+          "ci95_low": 0.385974,
+          "ci95_high": 0.481065
+        }
+      }
+    }
+  },
   "invalid_json_rows_analysis": {
     "n_rows": 128,
     "share_of_test_rows": 0.147636,

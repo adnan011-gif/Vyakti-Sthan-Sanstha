@@ -16,7 +16,33 @@ if str(ROOT_DIR) not in sys.path:
 
 import config
 from src.data_utils import build_test_rows, load_naamapadam_hi
-from src.scorer import bootstrap_ci, load_jsonl, parse_prediction, score_predictions
+from src.scorer import VALID_ENTITY_TYPES, bootstrap_ci, load_jsonl, parse_prediction, score_predictions
+
+
+def _lenient_filter_entities(raw_pred: str) -> tuple[bool, str]:
+    """Keep valid (text, type) entities from decodable JSON; drop invalid-type items only."""
+    stripped = raw_pred.strip()
+    if not stripped:
+        return False, raw_pred
+    try:
+        obj = json.loads(stripped)
+    except json.JSONDecodeError:
+        return False, raw_pred
+    if not isinstance(obj, dict) or set(obj.keys()) != {"entities"} or not isinstance(obj["entities"], list):
+        return False, raw_pred
+
+    kept: list[dict[str, str]] = []
+    for item in obj["entities"]:
+        if (
+            isinstance(item, dict)
+            and set(item.keys()) == {"text", "type"}
+            and isinstance(item["text"], str)
+            and item["text"].strip()
+            and isinstance(item["type"], str)
+            and item["type"] in VALID_ENTITY_TYPES
+        ):
+            kept.append({"text": item["text"], "type": item["type"]})
+    return True, json.dumps({"entities": kept}, ensure_ascii=False)
 
 
 def main() -> None:
@@ -94,6 +120,24 @@ def main() -> None:
     valid_only_score.pop("_per_row_counts", None)
     valid_only_ci = bootstrap_ci(valid_gold, valid_preds, n_bootstrap=1000, seed=config.SEED)
 
+    # 4. Lenient score across all 867 rows: drop invalid-type entities, keep remaining row entities;
+    #    rows with undecodable JSON or invalid top-level schema still count as empty [].
+    lenient_preds: list[str] = []
+    lenient_recovered_rows = 0
+    for raw_pred in pred_lines:
+        strict_ok, _, reason = parse_prediction(raw_pred)
+        if strict_ok:
+            lenient_preds.append(raw_pred)
+        else:
+            decodable, filtered_json = _lenient_filter_entities(raw_pred)
+            if decodable and reason == "invalid_type":
+                lenient_recovered_rows += 1
+            lenient_preds.append(filtered_json if decodable else raw_pred)
+
+    lenient_score = score_predictions(test_gold, lenient_preds)
+    lenient_score.pop("_per_row_counts", None)
+    lenient_ci = bootstrap_ci(test_gold, lenient_preds, n_bootstrap=1000, seed=config.SEED)
+
     total_gold_ents_all = sum(len(g) for g in test_gold)
     total_gold_ents_invalid = sum(gold_ents_in_invalid_by_type.values())
 
@@ -123,6 +167,16 @@ def main() -> None:
             "share_of_test_rows": round(len(valid_preds) / len(test_rows), 6),
             "score": valid_only_score,
             "bootstrap_ci": valid_only_ci,
+        },
+        "lenient_drop_invalid_types_all_rows": {
+            "note": (
+                "Supplementary lenient score across all 867 rows: entities with non-PER/ORG/LOC types "
+                "are dropped while keeping valid entities in the same row; undecodable JSON rows still count as empty []."
+            ),
+            "n_rows": len(test_rows),
+            "rows_recovered_from_invalid_type": lenient_recovered_rows,
+            "score": lenient_score,
+            "bootstrap_ci": lenient_ci,
         },
         "invalid_json_rows_analysis": {
             "n_rows": len(invalid_gold_rows),
