@@ -43,7 +43,10 @@ def build_label_feature() -> ClassLabel:
 
 def get_label_feature(ds: Dataset | DatasetDict) -> ClassLabel:
     """Retrieve the ClassLabel feature from a loaded Dataset or DatasetDict."""
-    split = ds["train"] if isinstance(ds, DatasetDict) else ds
+    if isinstance(ds, DatasetDict):
+        split = ds["train"] if "train" in ds else next(iter(ds.values()))
+    else:
+        split = ds
     feat = split.features["ner_tags"].feature
     if not isinstance(feat, ClassLabel):
         raise TypeError(f"Expected ClassLabel for ner_tags feature, got {type(feat)}")
@@ -56,7 +59,10 @@ def tags_to_names(tag_ids: Sequence[int], label_feature: ClassLabel) -> list[str
     return [names[int(tid)] for tid in tag_ids]
 
 
-def load_naamapadam_hi(verify_tags: bool = True) -> DatasetDict:
+def load_naamapadam_hi(
+    verify_tags: bool = True,
+    splits_to_load: tuple[str, ...] = ("train", "validation", "test"),
+) -> DatasetDict:
     """Load ai4bharat/naamapadam config 'hi' with ClassLabel mapping and raw-tag assertion.
 
     Reads data/hi_IndicNER_v1.0.zip directly so loading works across datasets>=4.0
@@ -82,7 +88,8 @@ def load_naamapadam_hi(verify_tags: bool = True) -> DatasetDict:
     raw_tags_by_split: dict[str, list[list[str]]] = {}
 
     with zipfile.ZipFile(zip_path) as zf:
-        for split_name, json_name in RAW_SPLIT_FILES.items():
+        for split_name in splits_to_load:
+            json_name = RAW_SPLIT_FILES[split_name]
             tokens_col: list[list[str]] = []
             tag_ids_col: list[list[int]] = []
             raw_tags_col: list[list[str]] = []

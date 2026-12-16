@@ -83,9 +83,6 @@ def generate_predictions(
             **enc,
             max_new_tokens=max_new_tokens,
             do_sample=False,
-            temperature=None,
-            top_p=None,
-            top_k=None,
             pad_token_id=tokenizer.pad_token_id,
             eos_token_id=tokenizer.eos_token_id,
         )
@@ -120,7 +117,7 @@ def main() -> None:
 
     config.RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
-    ds = load_naamapadam_hi(verify_tags=True)
+    ds = load_naamapadam_hi(verify_tags=True, splits_to_load=("validation", "test"))
     clean_val_rows, val_clean_stats = build_clean_validation_rows(ds)
     test_rows = build_test_rows(ds)
 
@@ -144,6 +141,10 @@ def main() -> None:
         torch_dtype=torch_dtype,
     ).to(device)
     model.eval()
+    # Clear sampling fields so greedy do_sample=False never emits warnings across transformers versions
+    model.generation_config.temperature = None
+    model.generation_config.top_p = None
+    model.generation_config.top_k = None
 
     # 1. Pick between zero-shot and few-shot on clean validation sample (never test)
     val_selection: dict[str, Any] = {}
