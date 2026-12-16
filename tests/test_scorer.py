@@ -25,6 +25,7 @@ from src.prompts import (
 )
 from src.scorer import (
     bootstrap_ci,
+    has_complete_json_object,
     paired_bootstrap_test,
     parse_prediction,
     score_predictions,
@@ -181,6 +182,18 @@ class TestScorerAndDataUtils(unittest.TestCase):
         self.assertEqual(len(msgs_zero), 2)
         self.assertEqual(len(msgs_few), 2 + 2 * len(FEW_SHOT_EXAMPLES))
         self.assertEqual(len(msgs_sft), 3)
+
+    def test_has_complete_json_object(self) -> None:
+        self.assertTrue(has_complete_json_object('{"entities": []}'))
+        self.assertTrue(has_complete_json_object('  \n{"entities": [{"text": "भारत", "type": "LOC"}]}'))
+        # Braces or escaped quotes inside string literals must NOT close early
+        self.assertFalse(has_complete_json_object('{"entities": [{"text": "a } b", "type": "PER"'))
+        self.assertFalse(has_complete_json_object('{"entities": [{"text": "a \\" } b", "type": "PER"}]'))
+        self.assertTrue(has_complete_json_object('{"entities": [{"text": "a \\" } b", "type": "PER"}]}'))
+        # Incomplete object or prose prefix returns False
+        self.assertFalse(has_complete_json_object('{"entities": ['))
+        self.assertFalse(has_complete_json_object('Here is the JSON: {"entities": []}'))
+        self.assertFalse(has_complete_json_object(""))
 
 
 if __name__ == "__main__":

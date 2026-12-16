@@ -34,6 +34,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 import config
+from src.inference_utils import select_precision
 from src.prompts import build_inference_messages, build_sft_messages, render_chat_prompt
 
 PROCESSED_DIR = config.DATA_DIR / "processed"
@@ -258,11 +259,20 @@ def main() -> None:
     config.RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
-    use_cuda = torch.cuda.is_available()
-    gpu_name = torch.cuda.get_device_name(0) if use_cuda else "CPU"
-    use_bf16 = bool(args.bf16 and use_cuda and torch.cuda.is_bf16_supported())
-    use_fp16 = bool(use_cuda and not use_bf16)
-    load_dtype = torch.bfloat16 if use_bf16 else (torch.float16 if use_fp16 else torch.float32)
+    prec = select_precision(force_fp16=not args.bf16, prefer_bf16=args.bf16)
+    use_cuda = prec["device"] == "cuda"
+    gpu_name = prec["gpu_type"]
+    device_capability = prec["device_capability"]
+    load_dtype = prec["torch_dtype"]
+    precision_str = prec["precision"]
+    torch_dtype_str = prec["torch_dtype_str"]
+    use_bf16 = precision_str == "bf16"
+    use_fp16 = precision_str == "fp16"
+    print(
+        f"Training config: {args.model_id} on {gpu_name} "
+        f"(cc={device_capability}, precision={precision_str}, dtype={torch_dtype_str})",
+        flush=True,
+    )
 
     tokenizer = AutoTokenizer.from_pretrained(args.model_id)
     if tokenizer.pad_token is None:
@@ -447,7 +457,9 @@ def main() -> None:
         "run_name": args.run_name,
         "model_id": args.model_id,
         "gpu_type": gpu_name,
-        "precision": "bf16" if use_bf16 else ("fp16" if use_fp16 else "fp32"),
+        "device_capability": device_capability,
+        "precision": precision_str,
+        "torch_dtype": torch_dtype_str,
         "load_in_4bit": args.load_in_4bit,
         "gradient_checkpointing": True,
         "completion_only_loss": True,

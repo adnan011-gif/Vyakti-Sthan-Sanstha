@@ -29,6 +29,41 @@ def normalize_entity_text(text: str) -> str:
     return " ".join(unicodedata.normalize("NFC", text).split())
 
 
+def has_complete_json_object(text: str) -> bool:
+    """Return True as soon as text starting with '{' closes its top-level JSON object.
+
+    Tracks JSON string literals and backslash escapes so braces inside entity text
+    do not trigger premature termination. Returns False if text does not start with '{'
+    (ignoring leading whitespace) or if the outer object is still open.
+    """
+    stripped = text.lstrip()
+    if not stripped.startswith("{"):
+        return False
+
+    depth = 0
+    in_string = False
+    escaped = False
+    for ch in stripped:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+            continue
+
+        if ch == '"':
+            in_string = True
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return True
+    return False
+
+
 def validate_entities_payload(obj: Any) -> tuple[bool, list[dict[str, str]], str | None]:
     """Validate that a parsed object conforms strictly to {'entities': [{'text', 'type'}]}."""
     if not isinstance(obj, dict) or set(obj.keys()) != {"entities"}:
