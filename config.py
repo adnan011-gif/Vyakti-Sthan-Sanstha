@@ -12,7 +12,7 @@ NOTEBOOKS_DIR = ROOT_DIR / "notebooks"
 
 # Reproducibility seeds
 SEED = 42
-SECONDARY_SEED = 123
+SECONDARY_SEED = 43
 
 # Dataset
 DATASET_NAME = "ai4bharat/naamapadam"

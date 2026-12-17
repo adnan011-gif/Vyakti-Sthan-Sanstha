@@ -57,14 +57,26 @@ def to_single_line(raw_output: str) -> str:
 
 
 class JsonClosingStoppingCriteria(StoppingCriteria):
-    """Per-row stopping criteria that stops each sequence once its top-level JSON closes."""
+    """Per-row stopping criteria that stops each sequence on EOS (<|im_end|>) or JSON close."""
 
-    def __init__(self, tokenizer: Any, prompt_len: int, batch_size: int) -> None:
+    def __init__(
+        self,
+        tokenizer: Any,
+        prompt_len: int,
+        batch_size: int,
+        eos_token_ids: int | list[int] | None = None,
+    ) -> None:
         super().__init__()
         self.tokenizer = tokenizer
         self.prompt_len = prompt_len
         self.done_mask: list[bool] = [False] * batch_size
-        self.eos_token_id = tokenizer.eos_token_id
+        raw_eos = eos_token_ids if eos_token_ids is not None else tokenizer.eos_token_id
+        if raw_eos is None:
+            self.eos_token_id_set: set[int] = set()
+        elif isinstance(raw_eos, int):
+            self.eos_token_id_set = {int(raw_eos)}
+        else:
+            self.eos_token_id_set = {int(x) for x in raw_eos}
 
     def __call__(
         self,
@@ -78,7 +90,7 @@ class JsonClosingStoppingCriteria(StoppingCriteria):
             gen_ids = input_ids[i, self.prompt_len :]
             if gen_ids.numel() == 0:
                 continue
-            if self.eos_token_id is not None and int(gen_ids[-1].item()) == int(self.eos_token_id):
+            if self.eos_token_id_set and int(gen_ids[-1].item()) in self.eos_token_id_set:
                 self.done_mask[i] = True
                 continue
             text = self.tokenizer.decode(gen_ids, skip_special_tokens=True)
@@ -184,8 +196,17 @@ def generate_predictions_with_checkpoint(
         enc = {k: v.to(device) for k, v in enc.items()}
         input_len = enc["input_ids"].shape[1]
 
+        gen_eos = getattr(getattr(model, "generation_config", None), "eos_token_id", None)
+        eos_id_arg = gen_eos if gen_eos is not None else tokenizer.eos_token_id
         stopping_criteria = StoppingCriteriaList(
-            [JsonClosingStoppingCriteria(tokenizer, prompt_len=input_len, batch_size=len(batch_idxs))]
+            [
+                JsonClosingStoppingCriteria(
+                    tokenizer,
+                    prompt_len=input_len,
+                    batch_size=len(batch_idxs),
+                    eos_token_ids=eos_id_arg,
+                )
+            ]
         )
 
         gen_ids = model.generate(
@@ -194,7 +215,7 @@ def generate_predictions_with_checkpoint(
             do_sample=False,
             stopping_criteria=stopping_criteria,
             pad_token_id=tokenizer.pad_token_id,
-            eos_token_id=tokenizer.eos_token_id,
+            eos_token_id=eos_id_arg,
         )
         new_tokens = gen_ids[:, input_len:]
         decoded = tokenizer.batch_decode(new_tokens, skip_special_tokens=True)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.metadata
 import inspect
 import json
@@ -18,6 +19,7 @@ from typing import Any
 
 import torch
 from datasets import load_dataset
+from huggingface_hub import HfApi, snapshot_download
 from peft import LoraConfig, TaskType, get_peft_model, prepare_model_for_kbit_training
 from torch.utils.data import Dataset
 from transformers import (
@@ -65,11 +67,13 @@ def _load_rows(
     hf_dataset_id: str | None,
     hf_split: str,
 ) -> list[dict[str, Any]]:
-    if jsonl_path is not None and jsonl_path.exists():
+    if jsonl_path is not None and jsonl_path.exists() and not hf_dataset_id:
         return [json.loads(line) for line in jsonl_path.read_text(encoding="utf-8").splitlines()]
     if hf_dataset_id:
         ds = load_dataset(hf_dataset_id, split=hf_split)
         return [dict(row) for row in ds]
+    if jsonl_path is not None and jsonl_path.exists():
+        return [json.loads(line) for line in jsonl_path.read_text(encoding="utf-8").splitlines()]
     raise FileNotFoundError(
         f"Neither local file ({jsonl_path}) nor --hf-dataset was provided/available."
     )
@@ -107,7 +111,6 @@ class CompletionSFTDataset(Dataset):
                 prompt_len = len(prompt_ids)
                 input_ids = full_ids
             else:
-                # Fallback if BPE boundary merges across prompt/completion seam
                 comp_str = full_str[len(prompt_str) :] if full_str.startswith(prompt_str) else target_json
                 comp_ids = tokenizer.encode(comp_str, add_special_tokens=False)
                 prompt_len = len(prompt_ids)
@@ -164,7 +167,7 @@ class CompletionDataCollator:
 
 
 class DriveMirrorCallback(TrainerCallback):
-    """Mirror saved checkpoints and final adapter weights to Google Drive / persistent storage."""
+    """Mirror saved checkpoints to Google Drive / persistent storage."""
 
     def __init__(self, drive_dir: Path) -> None:
         self.drive_dir = drive_dir
@@ -180,6 +183,30 @@ class DriveMirrorCallback(TrainerCallback):
         src = Path(args.output_dir) / ckpt_name
         if src.exists():
             self._sync_dir(src, self.drive_dir / ckpt_name)
+
+
+class HubSubfolderCallback(TrainerCallback):
+    """Upload checkpoints to a private HF Hub model repo under a per-run subfolder."""
+
+    def __init__(self, repo_id: str, run_name: str, private: bool = True) -> None:
+        self.repo_id = repo_id
+        self.run_name = run_name
+        self.private = private
+        self.api = HfApi()
+        self.api.create_repo(repo_id=repo_id, repo_type="model", private=private, exist_ok=True)
+
+    def on_save(self, args: Any, state: Any, control: Any, **kwargs: Any) -> None:
+        ckpt_name = f"checkpoint-{state.global_step}"
+        src = Path(args.output_dir) / ckpt_name
+        if src.exists():
+            self.api.upload_folder(
+                folder_path=str(src),
+                repo_id=self.repo_id,
+                repo_type="model",
+                path_in_repo=f"{self.run_name}/{ckpt_name}",
+                commit_message=f"Checkpoint {ckpt_name} ({self.run_name})",
+            )
+            print(f"[hub] Uploaded {self.run_name}/{ckpt_name} to {self.repo_id}", flush=True)
 
 
 class CompletionMetricsTrainer(Trainer):
@@ -198,25 +225,30 @@ class CompletionMetricsTrainer(Trainer):
         return super().training_step(model, inputs, *args, **kwargs)
 
 
-def _find_latest_checkpoint(search_dir: Path) -> Path | None:
+def _list_checkpoints(search_dir: Path) -> list[tuple[int, Path]]:
     if not search_dir.exists():
-        return None
+        return []
     ckpts: list[tuple[int, Path]] = []
     for p in search_dir.iterdir():
         if p.is_dir():
             m = re.fullmatch(r"checkpoint-(\d+)", p.name)
             if m:
                 ckpts.append((int(m.group(1)), p))
-    if not ckpts:
-        return None
     ckpts.sort(key=lambda x: x[0])
-    return ckpts[-1][1]
+    return ckpts
+
+
+def _find_latest_checkpoint(search_dir: Path) -> Path | None:
+    ckpts = _list_checkpoints(search_dir)
+    return ckpts[-1][1] if ckpts else None
 
 
 def _resolve_resume_checkpoint(
     resume_arg: str | None,
     output_dir: Path,
     drive_dir: Path | None,
+    hub_model_id: str | None = None,
+    run_name: str | None = None,
 ) -> str | None:
     if not resume_arg:
         return None
@@ -232,33 +264,77 @@ def _resolve_resume_checkpoint(
             output_dir.mkdir(parents=True, exist_ok=True)
             shutil.copytree(drive_ckpt, restored)
             return str(restored)
+    if hub_model_id and run_name:
+        try:
+            api = HfApi()
+            files = api.list_repo_files(repo_id=hub_model_id, repo_type="model")
+            prefix = f"{run_name}/checkpoint-"
+            steps = sorted(
+                {
+                    int(f[len(prefix) :].split("/", 1)[0])
+                    for f in files
+                    if f.startswith(prefix) and f[len(prefix) :].split("/", 1)[0].isdigit()
+                }
+            )
+            if steps:
+                latest_step = steps[-1]
+                ckpt_sub = f"{run_name}/checkpoint-{latest_step}"
+                snap_dir = Path(
+                    snapshot_download(
+                        repo_id=hub_model_id,
+                        repo_type="model",
+                        allow_patterns=f"{ckpt_sub}/*",
+                    )
+                )
+                src = snap_dir / ckpt_sub
+                if src.exists():
+                    restored = output_dir / f"checkpoint-{latest_step}"
+                    output_dir.mkdir(parents=True, exist_ok=True)
+                    shutil.copytree(src, restored)
+                    print(f"[resume] Restored {ckpt_sub} from HF Hub {hub_model_id}", flush=True)
+                    return str(restored)
+        except Exception as exc:
+            print(f"[resume] HF Hub checkpoint lookup skipped ({exc})", flush=True)
     return None
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Fine-tune Qwen2.5-1.5B-Instruct for Hindi NER JSON.")
-    parser.add_argument("--run-name", type=str, default="filtered_seed42")
+    parser.add_argument("--run-name", type=str, default="main_filtered_s42")
     parser.add_argument("--model-id", type=str, default=config.BASE_MODEL_ID)
     parser.add_argument("--train-file", type=Path, default=PROCESSED_DIR / "train_filtered.jsonl")
     parser.add_argument("--val-file", type=Path, default=PROCESSED_DIR / "validation.jsonl")
-    parser.add_argument("--hf-dataset", type=str, default=None, help="Optional HF dataset ID fallback (e.g. maiadnanhoon/vyakti-sthan-sanstha-data)")
-    parser.add_argument("--hf-train-split", type=str, default="train", help="Split name if loading train from --hf-dataset")
-    parser.add_argument("--output-dir", type=Path, default=ROOT_DIR / "outputs" / "filtered_seed42")
-    parser.add_argument("--drive-dir", type=Path, default=None, help="Optional Google Drive mirror folder for checkpoints")
-    parser.add_argument("--hub-model-id", type=str, default=None, help="Optional HF Hub repo for checkpoint & adapter push")
+    parser.add_argument(
+        "--hf-dataset",
+        type=str,
+        default=None,
+        help="Optional HF dataset ID (e.g. maiadnanhoon/vyakti-sthan-sanstha-data)",
+    )
+    parser.add_argument("--hf-train-split", type=str, default="train", help="Split name in --hf-dataset")
+    parser.add_argument("--output-dir", type=Path, default=None, help="Defaults to outputs/<run-name>")
+    parser.add_argument("--drive-dir", type=Path, default=None, help="Optional persistent mirror folder")
+    parser.add_argument("--hub-model-id", type=str, default=None, help="Optional private HF Hub repo")
     parser.add_argument("--push-to-hub", action="store_true")
+    parser.add_argument("--hub-public", action="store_true", help="Default is private HF repo")
     parser.add_argument("--resume-from-checkpoint", type=str, default=None, help="'auto' or checkpoint path")
 
     parser.add_argument("--seed", type=int, default=config.SEED)
     parser.add_argument("--max-seq-len", type=int, default=config.MAX_SEQ_LEN)
     parser.add_argument("--epochs", type=float, default=1.0)
+    parser.add_argument("--max-steps", type=int, default=None, help="Optional optimizer step cap (for smoke tests)")
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--grad-accum", type=int, default=4)
     parser.add_argument("--lr", type=float, default=2e-4)
     parser.add_argument("--warmup-ratio", type=float, default=0.05)
-    parser.add_argument("--eval-steps", type=int, default=200)
-    parser.add_argument("--save-steps", type=int, default=200)
-    parser.add_argument("--eval-val-size", type=int, default=1000)
+    parser.add_argument("--eval-steps", type=int, default=250)
+    parser.add_argument("--save-steps", type=int, default=250)
+    parser.add_argument(
+        "--eval-subset-size",
+        "--eval-val-size",
+        dest="eval_subset_size",
+        type=int,
+        default=1500,
+    )
 
     # LoRA settings
     parser.add_argument("--lora-r", type=int, default=16)
@@ -272,12 +348,13 @@ def main() -> None:
     # Pilot mode (~50 steps throughput & memory benchmark)
     parser.add_argument("--pilot", action="store_true")
     parser.add_argument("--pilot-steps", type=int, default=50)
-    parser.add_argument("--log-json", type=Path, default=config.RESULTS_DIR / "train_config.json")
+    parser.add_argument("--log-json", type=Path, default=None, help="Optional extra combined log JSON path")
     args = parser.parse_args()
 
+    output_dir = args.output_dir or (ROOT_DIR / "outputs" / args.run_name)
     set_seed(args.seed)
     config.RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    args.output_dir.mkdir(parents=True, exist_ok=True)
+    output_dir.mkdir(parents=True, exist_ok=True)
 
     pkg_versions = _collect_package_versions()
     print("Package versions:", json.dumps(pkg_versions), flush=True)
@@ -292,8 +369,8 @@ def main() -> None:
     use_bf16 = precision_str == "bf16"
     use_fp16 = precision_str == "fp16"
     print(
-        f"Training config: {args.model_id} on {gpu_name} "
-        f"(cc={device_capability}, precision={precision_str}, dtype={torch_dtype_str})",
+        f"Run={args.run_name} | model={args.model_id} | split={args.hf_train_split} | seed={args.seed} | "
+        f"gpu={gpu_name} (cc={device_capability}, precision={precision_str}, dtype={torch_dtype_str})",
         flush=True,
     )
 
@@ -305,15 +382,19 @@ def main() -> None:
     train_rows = _load_rows(args.train_file, args.hf_dataset, args.hf_train_split)
     val_rows_all = _load_rows(args.val_file, args.hf_dataset, "validation")
 
-    val_sample_n = min(200 if args.pilot else args.eval_val_size, len(val_rows_all))
+    # Always sample the FIXED validation subset using config.SEED (42), never args.seed
+    val_sample_n = min(200 if args.pilot else args.eval_subset_size, len(val_rows_all))
     rng_val = random.Random(config.SEED)
     val_rows = rng_val.sample(val_rows_all, val_sample_n)
+    eval_subset_hash = hashlib.sha256(
+        "\n".join(r["sentence"] for r in val_rows).encode("utf-8")
+    ).hexdigest()[:16]
 
-    if args.pilot:
-        eff_batch = args.batch_size * args.grad_accum
-        # Keep enough rows for pilot_steps + small buffer without tokenizing all 20k rows
-        pilot_row_cap = min(len(train_rows), max(args.pilot_steps * eff_batch + 32, 256))
-        train_rows = train_rows[:pilot_row_cap]
+    eff_batch = args.batch_size * args.grad_accum
+    effective_max_steps = args.pilot_steps if args.pilot else args.max_steps
+    if effective_max_steps is not None:
+        cap = min(len(train_rows), max(effective_max_steps * eff_batch + 64, 256))
+        train_rows = train_rows[:cap]
 
     train_dataset = CompletionSFTDataset(train_rows, tokenizer, max_seq_len=args.max_seq_len)
     val_dataset = CompletionSFTDataset(val_rows, tokenizer, max_seq_len=args.max_seq_len)
@@ -355,7 +436,6 @@ def main() -> None:
     )
     model = get_peft_model(model, lora_config)
 
-    # Ensure trainable LoRA weights are fp32 when using AMP fp16 GradScaler
     if use_fp16:
         for param in model.parameters():
             if param.requires_grad:
@@ -365,16 +445,21 @@ def main() -> None:
     total_params = sum(p.numel() for p in model.parameters())
 
     eval_steps = 25 if args.pilot else args.eval_steps
+    save_steps = args.save_steps
     save_strategy = "no" if args.pilot else "steps"
     logging_steps = 10 if args.pilot else 25
-    steps_per_epoch = max(1, math.ceil(len(train_dataset) / (args.batch_size * args.grad_accum)))
-    total_opt_steps = args.pilot_steps if args.pilot else max(1, int(steps_per_epoch * args.epochs))
+    steps_per_epoch = max(1, math.ceil(len(train_dataset) / eff_batch))
+    total_opt_steps = (
+        effective_max_steps
+        if effective_max_steps is not None
+        else max(1, int(steps_per_epoch * args.epochs))
+    )
     warmup_steps = max(1, int(total_opt_steps * args.warmup_ratio))
 
     ta_sig = inspect.signature(TrainingArguments.__init__)
     eval_kw = "eval_strategy" if "eval_strategy" in ta_sig.parameters else "evaluation_strategy"
     ta_kwargs: dict[str, Any] = {
-        "output_dir": str(args.output_dir),
+        "output_dir": str(output_dir),
         "run_name": args.run_name,
         "seed": args.seed,
         "per_device_train_batch_size": args.batch_size,
@@ -391,7 +476,7 @@ def main() -> None:
         eval_kw: "steps",
         "eval_steps": eval_steps,
         "save_strategy": save_strategy,
-        "save_steps": args.save_steps,
+        "save_steps": save_steps,
         "save_total_limit": 2,
         "load_best_model_at_end": not args.pilot,
         "metric_for_best_model": "eval_loss",
@@ -400,22 +485,25 @@ def main() -> None:
         "remove_unused_columns": False,
         "dataloader_pin_memory": use_cuda,
     }
-    if args.pilot:
-        ta_kwargs["max_steps"] = args.pilot_steps
+    if effective_max_steps is not None:
+        ta_kwargs["max_steps"] = effective_max_steps
         ta_kwargs["num_train_epochs"] = 1.0
     else:
         ta_kwargs["num_train_epochs"] = args.epochs
-
-    if args.push_to_hub and args.hub_model_id and not args.pilot:
-        ta_kwargs["push_to_hub"] = True
-        ta_kwargs["hub_model_id"] = args.hub_model_id
-        ta_kwargs["hub_strategy"] = "every_save"
 
     training_args = TrainingArguments(**ta_kwargs)
 
     callbacks: list[TrainerCallback] = []
     if args.drive_dir is not None and not args.pilot:
         callbacks.append(DriveMirrorCallback(args.drive_dir))
+    hub_cb: HubSubfolderCallback | None = None
+    if args.push_to_hub and args.hub_model_id and not args.pilot:
+        hub_cb = HubSubfolderCallback(
+            repo_id=args.hub_model_id,
+            run_name=args.run_name,
+            private=not args.hub_public,
+        )
+        callbacks.append(hub_cb)
 
     trainer_sig = inspect.signature(Trainer.__init__)
     tok_kw = (
@@ -436,8 +524,10 @@ def main() -> None:
 
     resume_ckpt = _resolve_resume_checkpoint(
         args.resume_from_checkpoint,
-        args.output_dir,
+        output_dir,
         args.drive_dir,
+        hub_model_id=args.hub_model_id if args.push_to_hub else None,
+        run_name=args.run_name,
     )
 
     if use_cuda:
@@ -449,12 +539,8 @@ def main() -> None:
         torch.cuda.synchronize()
     elapsed_sec = time.perf_counter() - t0
 
-    peak_mem_mb = (
-        round(torch.cuda.max_memory_allocated() / (1024.0 ** 2), 2) if use_cuda else 0.0
-    )
-    toks_per_sec = (
-        round(trainer.total_train_tokens / elapsed_sec, 2) if elapsed_sec > 0 else 0.0
-    )
+    peak_mem_mb = round(torch.cuda.max_memory_allocated() / (1024.0 ** 2), 2) if use_cuda else 0.0
+    toks_per_sec = round(trainer.total_train_tokens / elapsed_sec, 2) if elapsed_sec > 0 else 0.0
 
     losses = [
         entry["loss"] for entry in trainer.state.log_history if "loss" in entry
@@ -463,19 +549,45 @@ def main() -> None:
     ]
     all_finite = bool(losses) and all(math.isfinite(float(x)) for x in losses)
 
+    final_adapter_dir: Path | None = None
+    saved_adapter_files: list[str] = []
     if not args.pilot:
-        final_adapter_dir = args.output_dir / "final_adapter"
+        final_adapter_dir = output_dir / "final_adapter"
         trainer.save_model(str(final_adapter_dir))
         tokenizer.save_pretrained(str(final_adapter_dir))
+        saved_adapter_files = sorted(p.name for p in final_adapter_dir.iterdir() if p.is_file())
         if args.drive_dir is not None:
             dst_final = args.drive_dir / "final_adapter"
             if dst_final.exists():
                 shutil.rmtree(dst_final)
             shutil.copytree(final_adapter_dir, dst_final)
-        if args.push_to_hub and args.hub_model_id:
-            trainer.push_to_hub(commit_message=f"Upload best adapter ({args.run_name})")
+        if hub_cb is not None:
+            hub_cb.api.upload_folder(
+                folder_path=str(final_adapter_dir),
+                repo_id=hub_cb.repo_id,
+                repo_type="model",
+                path_in_repo=f"{args.run_name}/final_adapter",
+                commit_message=f"Upload best final_adapter ({args.run_name})",
+            )
+            print(f"[hub] Uploaded {args.run_name}/final_adapter to {hub_cb.repo_id}", flush=True)
 
-    log_payload: dict[str, Any] = {
+    saved_ckpts = [p.name for _, p in _list_checkpoints(output_dir)]
+    eval_curve = [
+        {"step": entry["step"], "eval_loss": entry["eval_loss"]}
+        for entry in trainer.state.log_history
+        if "eval_loss" in entry
+    ]
+
+    run_slug = "pilot" if args.pilot else args.run_name
+    config_path = config.RESULTS_DIR / (
+        "pilot_train_config.json" if args.pilot else f"train_config_{run_slug}.json"
+    )
+    log_path = config.RESULTS_DIR / f"train_log_{run_slug}.json"
+    bench_path = config.RESULTS_DIR / (
+        "pilot_benchmark.json" if args.pilot else f"{run_slug}_benchmark.json"
+    )
+
+    config_payload: dict[str, Any] = {
         "mode": "pilot" if args.pilot else "full",
         "run_name": args.run_name,
         "model_id": args.model_id,
@@ -487,71 +599,131 @@ def main() -> None:
         "load_in_4bit": args.load_in_4bit,
         "gradient_checkpointing": True,
         "completion_only_loss": True,
+        "dataset": {
+            "hf_dataset": args.hf_dataset,
+            "hf_train_split": args.hf_train_split,
+            "train_file": str(args.train_file) if args.train_file else None,
+            "train_examples": len(train_dataset),
+            "val_eval_examples": len(val_dataset),
+            "eval_subset_seed": config.SEED,
+            "eval_subset_sha256": eval_subset_hash,
+            "skipped_empty_completion": train_dataset.skipped_empty_completion,
+        },
         "seed": args.seed,
         "max_seq_len": args.max_seq_len,
-        "train_examples": len(train_dataset),
-        "val_eval_examples": len(val_dataset),
-        "skipped_empty_completion": train_dataset.skipped_empty_completion,
         "lora": {
             "r": args.lora_r,
             "lora_alpha": args.lora_alpha,
             "lora_dropout": args.lora_dropout,
-            "target_modules": list(lora_config.target_modules),
+            "target_modules": sorted(list(lora_config.target_modules)),
             "trainable_params": trainable_params,
             "total_params": total_params,
             "trainable_share_pct": round(trainable_params / total_params * 100, 4),
         },
         "hyperparams": {
-            "epochs": args.epochs if not args.pilot else None,
-            "max_steps": args.pilot_steps if args.pilot else trainer.state.max_steps,
+            "epochs": args.epochs if effective_max_steps is None else None,
+            "max_steps": effective_max_steps if effective_max_steps is not None else trainer.state.max_steps,
             "batch_size": args.batch_size,
             "grad_accum": args.grad_accum,
-            "effective_batch_size": args.batch_size * args.grad_accum,
+            "effective_batch_size": eff_batch,
             "lr": args.lr,
             "warmup_ratio": args.warmup_ratio,
             "warmup_steps": warmup_steps,
             "eval_steps": eval_steps,
-            "save_steps": args.save_steps,
+            "save_steps": save_steps,
+            "save_total_limit": 2,
+            "load_best_model_at_end": not args.pilot,
+            "metric_for_best_model": "eval_loss",
         },
-        "metrics": {
-            "total_gpu_time_sec": round(elapsed_sec, 2),
-            "total_gpu_time_hours": round(elapsed_sec / 3600.0, 4),
-            "total_non_pad_train_tokens": trainer.total_train_tokens,
-            "total_completion_tokens": trainer.total_completion_tokens,
-            "tokens_per_second": toks_per_sec,
-            "peak_gpu_memory_mb": peak_mem_mb,
-            "all_losses_finite": all_finite,
-            "final_train_loss": train_result.training_loss,
-            "best_metric_eval_loss": trainer.state.best_metric,
-            "best_model_checkpoint": trainer.state.best_model_checkpoint,
-            "resumed_from_checkpoint": resume_ckpt,
+        "hub": {
+            "push_to_hub": bool(args.push_to_hub and args.hub_model_id and not args.pilot),
+            "hub_model_id": args.hub_model_id,
+            "subfolder": args.run_name,
+            "private": not args.hub_public,
         },
-        "log_history": trainer.state.log_history,
+    }
+
+    metrics_payload: dict[str, Any] = {
+        "run_name": args.run_name,
+        "mode": "pilot" if args.pilot else "full",
+        "gpu_type": gpu_name,
+        "device_capability": device_capability,
+        "precision": precision_str,
+        "torch_dtype": torch_dtype_str,
+        "total_gpu_time_sec": round(elapsed_sec, 2),
+        "total_gpu_time_hours": round(elapsed_sec / 3600.0, 4),
+        "total_non_pad_train_tokens": trainer.total_train_tokens,
+        "total_completion_tokens": trainer.total_completion_tokens,
+        "tokens_per_second": toks_per_sec,
+        "peak_gpu_memory_mb": peak_mem_mb,
+        "all_losses_finite": all_finite,
+        "final_train_loss": train_result.training_loss,
+        "best_metric_eval_loss": trainer.state.best_metric,
+        "best_model_checkpoint": trainer.state.best_model_checkpoint,
+        "saved_checkpoints_in_output_dir": saved_ckpts,
+        "final_adapter_dir": str(final_adapter_dir) if final_adapter_dir else None,
+        "saved_adapter_files": saved_adapter_files,
+        "resumed_from_checkpoint": resume_ckpt,
+        "eval_loss_curve": eval_curve,
     }
 
     if args.pilot:
-        # Project 1-epoch 20k-row runtime using measured tokens/sec and Step 4 effective token total
         step4_summary_path = config.RESULTS_DIR / "step4_data_summary.json"
         if step4_summary_path.exists():
             s4 = json.loads(step4_summary_path.read_text(encoding="utf-8"))
             tokens_full = s4["gpu_time_budget"]["tokens_per_run"]
         else:
-            tokens_full = 5_308_673
+            tokens_full = 5_328_267
         proj_hours = (tokens_full / toks_per_sec / 3600.0) if toks_per_sec > 0 else None
-        log_payload["pilot_projection"] = {
+        metrics_payload["pilot_projection"] = {
             "tokens_per_full_20k_run": tokens_full,
             "projected_hours_per_20k_run": round(proj_hours, 3) if proj_hours else None,
             "projected_hours_for_3_runs": round(proj_hours * 3, 3) if proj_hours else None,
         }
-        pilot_out = config.RESULTS_DIR / "pilot_benchmark.json"
-        pilot_out.write_text(json.dumps(log_payload, ensure_ascii=False, indent=2), encoding="utf-8")
-        print(f"Saved pilot benchmark to {pilot_out}")
 
-    args.log_json.write_text(json.dumps(log_payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"Saved training log to {args.log_json}")
-    print(json.dumps(log_payload["metrics"], indent=2))
-    if args.pilot:
-        print("Pilot projection:", json.dumps(log_payload["pilot_projection"], indent=2))
+    log_payload: dict[str, Any] = {
+        "run_name": args.run_name,
+        "mode": "pilot" if args.pilot else "full",
+        "eval_loss_curve": eval_curve,
+        "log_history": trainer.state.log_history,
+    }
+
+    config_path.write_text(json.dumps(config_payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    log_path.write_text(json.dumps(log_payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    bench_path.write_text(json.dumps(metrics_payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    if args.log_json is not None:
+        args.log_json.parent.mkdir(parents=True, exist_ok=True)
+        args.log_json.write_text(
+            json.dumps({"config": config_payload, "metrics": metrics_payload, "log_history": trainer.state.log_history}, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+
+    if hub_cb is not None:
+        for fp in (config_path, log_path, bench_path):
+            hub_cb.api.upload_file(
+                path_or_fileobj=str(fp),
+                path_in_repo=f"{args.run_name}/results/{fp.name}",
+                repo_id=hub_cb.repo_id,
+                repo_type="model",
+                commit_message=f"Upload {fp.name} ({args.run_name})",
+            )
+
+    print(f"Saved config -> {config_path}", flush=True)
+    print(f"Saved log    -> {log_path}", flush=True)
+    print(f"Saved bench  -> {bench_path}", flush=True)
+    print(f"Saved checkpoints in {output_dir}: {saved_ckpts}", flush=True)
+    print(f"Eval losses: {eval_curve}", flush=True)
+    print(
+        f"Best checkpoint loaded: {trainer.state.best_model_checkpoint} "
+        f"(eval_loss={trainer.state.best_metric})",
+        flush=True,
+    )
+    if final_adapter_dir:
+        print(
+            f"Best LoRA adapter saved to {final_adapter_dir} | files={saved_adapter_files}",
+            flush=True,
+        )
 
 
 if __name__ == "__main__":

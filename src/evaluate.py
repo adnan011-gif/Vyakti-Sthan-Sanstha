@@ -39,6 +39,12 @@ def main() -> None:
         default=None,
         help="Local checkpoint/adapter dir or HF Hub repo ID (omit to evaluate base model)",
     )
+    parser.add_argument(
+        "--adapter-subfolder",
+        type=str,
+        default=None,
+        help="Optional subfolder inside --adapter-path HF repo (e.g. main_filtered_s42/final_adapter)",
+    )
     parser.add_argument("--few-shot", action="store_true", help="Default False (zero-shot) for fine-tuned model")
     parser.add_argument("--test-limit", type=int, default=None, help="Optional N-row smoke limit on test split")
     parser.add_argument("--batch-size", type=int, default=config.EVAL_BATCH_SIZE)
@@ -80,12 +86,13 @@ def main() -> None:
 
     tok_source = args.adapter_path if args.adapter_path else args.base_model_id
     print(
-        f"Loading model={args.base_model_id} adapter={args.adapter_path} on {gpu_type} "
-        f"(cc={device_capability}, precision={precision_str}, dtype={torch_dtype_str})...",
+        f"Loading model={args.base_model_id} adapter={args.adapter_path} subfolder={args.adapter_subfolder} "
+        f"on {gpu_type} (cc={device_capability}, precision={precision_str}, dtype={torch_dtype_str})...",
         flush=True,
     )
     try:
-        tokenizer = AutoTokenizer.from_pretrained(tok_source)
+        tok_kwargs = {"subfolder": args.adapter_subfolder} if (args.adapter_path and args.adapter_subfolder) else {}
+        tokenizer = AutoTokenizer.from_pretrained(tok_source, **tok_kwargs)
     except Exception:
         tokenizer = AutoTokenizer.from_pretrained(args.base_model_id)
     tokenizer.padding_side = "left"
@@ -97,7 +104,8 @@ def main() -> None:
         torch_dtype=torch_dtype,
     )
     if args.adapter_path:
-        model = PeftModel.from_pretrained(model, args.adapter_path)
+        peft_kwargs = {"subfolder": args.adapter_subfolder} if args.adapter_subfolder else {}
+        model = PeftModel.from_pretrained(model, args.adapter_path, **peft_kwargs)
     model = model.to(device)
     model.eval()
     model.generation_config.temperature = None
@@ -116,6 +124,7 @@ def main() -> None:
         "run_name": args.run_name,
         "base_model_id": args.base_model_id,
         "adapter_path": args.adapter_path,
+        "adapter_subfolder": args.adapter_subfolder,
         "few_shot": args.few_shot,
         "precision": precision_str,
         "target_rows": len(test_rows),
@@ -174,6 +183,7 @@ def main() -> None:
         "run_name": args.run_name,
         "base_model_id": args.base_model_id,
         "adapter_path": args.adapter_path,
+        "adapter_subfolder": args.adapter_subfolder,
         "few_shot": args.few_shot,
         "gpu_type": gpu_type,
         "device_capability": device_capability,
