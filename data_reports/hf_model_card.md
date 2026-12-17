@@ -22,7 +22,6 @@ LoRA adapters fine-tuned from [`Qwen/Qwen2.5-1.5B-Instruct`](https://huggingface
 ## Repository Layout (Per-Run Subfolders)
 
 - `main_filtered_s42/final_adapter`: Primary adapter trained on `20,000` noise-filtered Hindi NER examples (`SEED=42`).
-- `main_filtered_s43/final_adapter`: Secondary-seed adapter (`SEED=43`) for seed-variance reporting.
 - `ablation_unfiltered_s42/final_adapter`: Ablation adapter trained on `20,000` hygiene-only (unfiltered) examples (`SEED=42`).
 
 Each subfolder also stores its checkpoint history (`checkpoint-*`) and `results/` logs (`train_config_<run>.json`, `train_log_<run>.json`, `<run>_benchmark.json`).

@@ -1,4 +1,4 @@
-"""Compare baseline, filtered runs (seed variance), and unfiltered ablation on test & training logs."""
+"""Compare baseline, fine-tuned filtered run, and unfiltered ablation via paired bootstrap."""
 
 from __future__ import annotations
 
@@ -16,13 +16,58 @@ if str(ROOT_DIR) not in sys.path:
 
 import config
 from src.data_utils import build_test_rows, load_naamapadam_hi
-from src.scorer import bootstrap_ci, load_jsonl, paired_bootstrap_test, score_predictions
+from src.scorer import (
+    _extract_row_matrix,
+    _f1_from_sums,
+    bootstrap_ci,
+    load_jsonl,
+    paired_bootstrap_test,
+    score_predictions,
+)
 
-DEFAULT_RUNS = ("main_filtered_s42", "ablation_unfiltered_s42", "main_filtered_s43")
+DEFAULT_RUNS = ("main_filtered_s42", "ablation_unfiltered_s42")
 
 
 def _load_optional_json(path: Path) -> dict[str, Any] | None:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+
+def _paired_bootstrap_full(
+    gold_rows: list[list[dict[str, str]]],
+    pred_a: list[str],
+    pred_b: list[str],
+    n_bootstrap: int,
+    seed: int,
+) -> dict[str, Any]:
+    """Paired bootstrap of F1 differences (overall and per-type) with 95% CIs."""
+    overall = paired_bootstrap_test(
+        gold_rows, pred_a, pred_b, n_bootstrap=n_bootstrap, seed=seed
+    )
+    mat_a = _extract_row_matrix(gold_rows, pred_a)  # (N, 3, 3)
+    mat_b = _extract_row_matrix(gold_rows, pred_b)  # (N, 3, 3)
+    n = len(gold_rows)
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, n, size=(n_bootstrap, n))
+
+    per_type: dict[str, Any] = {}
+    for j, etype in enumerate(config.ENTITY_TYPES):
+        obs_a = float(_f1_from_sums(mat_a[:, j, 0].sum(), mat_a[:, j, 1].sum(), mat_a[:, j, 2].sum()))
+        obs_b = float(_f1_from_sums(mat_b[:, j, 0].sum(), mat_b[:, j, 1].sum(), mat_b[:, j, 2].sum()))
+        sa = mat_a[:, j, :][idx].sum(axis=1)
+        sb = mat_b[:, j, :][idx].sum(axis=1)
+        f1_a = _f1_from_sums(sa[:, 0], sa[:, 1], sa[:, 2])
+        f1_b = _f1_from_sums(sb[:, 0], sb[:, 1], sb[:, 2])
+        deltas = f1_b - f1_a
+        per_type[etype] = {
+            "a_f1": round(obs_a, 6),
+            "b_f1": round(obs_b, 6),
+            "observed_delta_f1": round(obs_b - obs_a, 6),
+            "delta_ci95_low": round(float(np.percentile(deltas, 2.5)), 6),
+            "delta_ci95_high": round(float(np.percentile(deltas, 97.5)), 6),
+            "one_sided_p_value": round(float(np.mean(deltas <= 0.0)), 6),
+        }
+
+    return {"overall": overall, "per_type": per_type}
 
 
 def _summarize_run(
@@ -47,12 +92,16 @@ def _summarize_run(
     sc.pop("_per_row_counts", None)
     ci = bootstrap_ci(test_gold, preds, n_bootstrap=n_bootstrap, seed=config.SEED)
     paired_vs_base = (
-        paired_bootstrap_test(test_gold, baseline_preds, preds, n_bootstrap=n_bootstrap, seed=config.SEED)
+        _paired_bootstrap_full(test_gold, baseline_preds, preds, n_bootstrap=n_bootstrap, seed=config.SEED)
         if baseline_preds is not None
         else None
     )
 
-    eval_meta = _load_optional_json(config.RESULTS_DIR / f"eval_{run_name}.json") or {}
+    eval_meta = (
+        _load_optional_json(config.RESULTS_DIR / f"{run_name}_test_metrics.json")
+        or _load_optional_json(config.RESULTS_DIR / f"eval_{run_name}.json")
+        or {}
+    )
     bench_meta = _load_optional_json(config.RESULTS_DIR / f"{run_name}_benchmark.json") or {}
     cfg_meta = _load_optional_json(config.RESULTS_DIR / f"train_config_{run_name}.json") or {}
 
@@ -77,10 +126,11 @@ def _summarize_run(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Compare baseline and fine-tuned runs.")
+    parser = argparse.ArgumentParser(description="Compare baseline and fine-tuned runs via paired bootstrap.")
     parser.add_argument("--runs", nargs="+", default=list(DEFAULT_RUNS))
     parser.add_argument("--bootstrap", type=int, default=1000)
-    parser.add_argument("--out", type=Path, default=config.RESULTS_DIR / "comparison_summary.json")
+    parser.add_argument("--seed", type=int, default=config.SEED)
+    parser.add_argument("--out", type=Path, default=config.RESULTS_DIR / "comparisons.json")
     args = parser.parse_args()
 
     ds = load_naamapadam_hi(verify_tags=False, splits_to_load=("test",))
@@ -95,7 +145,7 @@ def main() -> None:
     if base_preds is not None:
         base_score = score_predictions(test_gold, base_preds)
         base_score.pop("_per_row_counts", None)
-        base_ci = bootstrap_ci(test_gold, base_preds, n_bootstrap=args.bootstrap, seed=config.SEED)
+        base_ci = bootstrap_ci(test_gold, base_preds, n_bootstrap=args.bootstrap, seed=args.seed)
 
     run_results: dict[str, dict[str, Any]] = {}
     for rn in args.runs:
@@ -103,41 +153,16 @@ def main() -> None:
         if info is not None:
             run_results[rn] = info
 
-    # Seed variance across filtered runs (e.g., main_filtered_s42 and main_filtered_s43)
-    filtered_runs = [
-        r for k, r in run_results.items() if k.startswith("main_filtered")
-    ]
-    seed_variance: dict[str, Any] | None = None
-    if len(filtered_runs) >= 2:
-        overall_f1s = [r["score"]["overall"]["f1"] for r in filtered_runs]
-        per_type_var = {}
-        for t in config.ENTITY_TYPES:
-            vals = [r["score"]["per_type"][t]["f1"] for r in filtered_runs]
-            per_type_var[t] = {
-                "mean_f1": round(float(np.mean(vals)), 6),
-                "std_f1": round(float(np.std(vals, ddof=1)), 6),
-                "min_f1": round(min(vals), 6),
-                "max_f1": round(max(vals), 6),
-            }
-        seed_variance = {
-            "runs": [r["run_name"] for r in filtered_runs],
-            "overall_mean_f1": round(float(np.mean(overall_f1s)), 6),
-            "overall_std_f1": round(float(np.std(overall_f1s, ddof=1)), 6),
-            "per_type": per_type_var,
-        }
-
-    # Paired bootstrap comparison: filtered (s42) vs unfiltered ablation (s42)
     ablation_comparison: dict[str, Any] | None = None
     if "main_filtered_s42" in run_results and "ablation_unfiltered_s42" in run_results:
-        ablation_comparison = paired_bootstrap_test(
+        ablation_comparison = _paired_bootstrap_full(
             test_gold,
             run_results["ablation_unfiltered_s42"]["preds"],
             run_results["main_filtered_s42"]["preds"],
             n_bootstrap=args.bootstrap,
-            seed=config.SEED,
+            seed=args.seed,
         )
 
-    # Verify identical validation subset hash across all logged runs
     hashes = {
         k: r["eval_subset_sha256"]
         for k, r in run_results.items()
@@ -145,7 +170,6 @@ def main() -> None:
     }
     val_hash_consistent = len(set(hashes.values())) <= 1
 
-    # Strip raw prediction lists from serialized JSON
     serializable_runs = {
         k: {kk: vv for kk, vv in v.items() if kk != "preds"}
         for k, v in run_results.items()
@@ -153,6 +177,13 @@ def main() -> None:
 
     summary = {
         "test_rows": len(test_gold),
+        "bootstrap_resamples": args.bootstrap,
+        "bootstrap_seed": args.seed,
+        "seed_to_seed_variance_measured": False,
+        "variance_note": (
+            "Seed-to-seed variance was not measured due to the 19 Dec 2026 submission deadline; "
+            "variance is quantified via 1,000-replicate paired and single-run bootstrap 95% CIs."
+        ),
         "baseline": {
             "score": base_score,
             "bootstrap_ci": base_ci,
@@ -161,7 +192,6 @@ def main() -> None:
             "chosen_prompt_mode": base_json.get("chosen_prompt_mode"),
         },
         "runs": serializable_runs,
-        "seed_variance_filtered": seed_variance,
         "ablation_filtered_vs_unfiltered": ablation_comparison,
         "eval_subset_hashes": hashes,
         "eval_subset_consistent": val_hash_consistent,
@@ -172,16 +202,27 @@ def main() -> None:
     if base_score:
         print(
             f"[baseline] F1={base_score['overall']['f1']:.4f} "
-            f"(invalid={base_score['invalid_json_share']*100:.2f}%)"
+            f"(CI95=[{base_ci['overall_f1']['ci95_low']:.4f}, {base_ci['overall_f1']['ci95_high']:.4f}], "
+            f"invalid={base_score['invalid_json_share']*100:.2f}%)"
         )
     for k, r in serializable_runs.items():
         s = r["score"]
-        d = r["paired_vs_baseline"]["observed_delta_f1"] if r["paired_vs_baseline"] else None
-        p = r["paired_vs_baseline"]["one_sided_p_value"] if r["paired_vs_baseline"] else None
+        ov = r["paired_vs_baseline"]["overall"] if r["paired_vs_baseline"] else None
+        delta_str = (
+            f"delta={ov['observed_delta_f1']:+.4f} [{ov['delta_ci95_low']:+.4f}, {ov['delta_ci95_high']:+.4f}] p={ov['one_sided_p_value']:.4f}"
+            if ov
+            else "delta=N/A"
+        )
         print(
             f"[{k}] F1={s['overall']['f1']:.4f} "
             f"(PER={s['per_type']['PER']['f1']:.4f}, ORG={s['per_type']['ORG']['f1']:.4f}, LOC={s['per_type']['LOC']['f1']:.4f}) | "
-            f"invalid={s['invalid_json_share']*100:.2f}% | delta_vs_base={d} (p={p})"
+            f"invalid={s['invalid_json_share']*100:.2f}% | {delta_str}"
+        )
+    if ablation_comparison:
+        ab_ov = ablation_comparison["overall"]
+        print(
+            f"[ablation filtered vs unfiltered] delta={ab_ov['observed_delta_f1']:+.4f} "
+            f"[{ab_ov['delta_ci95_low']:+.4f}, {ab_ov['delta_ci95_high']:+.4f}] p={ab_ov['one_sided_p_value']:.4f}"
         )
 
 
