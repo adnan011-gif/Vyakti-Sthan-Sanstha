@@ -186,27 +186,78 @@ class DriveMirrorCallback(TrainerCallback):
 
 
 class HubSubfolderCallback(TrainerCallback):
-    """Upload checkpoints to a private HF Hub model repo under a per-run subfolder."""
+    """Non-fatal upload of checkpoints, adapter, and results to a private HF Hub subfolder."""
 
     def __init__(self, repo_id: str, run_name: str, private: bool = True) -> None:
         self.repo_id = repo_id
         self.run_name = run_name
         self.private = private
         self.api = HfApi()
-        self.api.create_repo(repo_id=repo_id, repo_type="model", private=private, exist_ok=True)
+        self.upload_records: list[dict[str, Any]] = []
+        self.repo_ready = False
+        try:
+            self.api.create_repo(repo_id=repo_id, repo_type="model", private=private, exist_ok=True)
+            self.repo_ready = True
+        except Exception as exc:
+            msg = f"create_repo failed for {repo_id}: {exc}"
+            print(f"[hub ERROR] {msg} — continuing training locally.", flush=True)
+            self.upload_records.append({"target": "__create_repo__", "ok": False, "error": msg})
+
+    def safe_upload_folder(self, folder_path: Path, path_in_repo: str, commit_message: str) -> bool:
+        try:
+            if not self.repo_ready:
+                self.api.create_repo(
+                    repo_id=self.repo_id, repo_type="model", private=self.private, exist_ok=True
+                )
+                self.repo_ready = True
+            self.api.upload_folder(
+                folder_path=str(folder_path),
+                repo_id=self.repo_id,
+                repo_type="model",
+                path_in_repo=path_in_repo,
+                commit_message=commit_message,
+            )
+            self.upload_records.append({"target": path_in_repo, "ok": True, "error": None})
+            print(f"[hub] Uploaded {path_in_repo} to {self.repo_id}", flush=True)
+            return True
+        except Exception as exc:
+            msg = str(exc)
+            print(f"[hub ERROR] Failed to upload folder {path_in_repo}: {msg}", flush=True)
+            self.upload_records.append({"target": path_in_repo, "ok": False, "error": msg})
+            return False
+
+    def safe_upload_file(self, file_path: Path, path_in_repo: str, commit_message: str) -> bool:
+        try:
+            if not self.repo_ready:
+                self.api.create_repo(
+                    repo_id=self.repo_id, repo_type="model", private=self.private, exist_ok=True
+                )
+                self.repo_ready = True
+            self.api.upload_file(
+                path_or_fileobj=str(file_path),
+                path_in_repo=path_in_repo,
+                repo_id=self.repo_id,
+                repo_type="model",
+                commit_message=commit_message,
+            )
+            self.upload_records.append({"target": path_in_repo, "ok": True, "error": None})
+            print(f"[hub] Uploaded {path_in_repo} to {self.repo_id}", flush=True)
+            return True
+        except Exception as exc:
+            msg = str(exc)
+            print(f"[hub ERROR] Failed to upload file {path_in_repo}: {msg}", flush=True)
+            self.upload_records.append({"target": path_in_repo, "ok": False, "error": msg})
+            return False
 
     def on_save(self, args: Any, state: Any, control: Any, **kwargs: Any) -> None:
         ckpt_name = f"checkpoint-{state.global_step}"
         src = Path(args.output_dir) / ckpt_name
         if src.exists():
-            self.api.upload_folder(
-                folder_path=str(src),
-                repo_id=self.repo_id,
-                repo_type="model",
+            self.safe_upload_folder(
+                folder_path=src,
                 path_in_repo=f"{self.run_name}/{ckpt_name}",
                 commit_message=f"Checkpoint {ckpt_name} ({self.run_name})",
             )
-            print(f"[hub] Uploaded {self.run_name}/{ckpt_name} to {self.repo_id}", flush=True)
 
 
 class CompletionMetricsTrainer(Trainer):
@@ -313,6 +364,12 @@ def main() -> None:
     parser.add_argument("--hf-train-split", type=str, default="train", help="Split name in --hf-dataset")
     parser.add_argument("--output-dir", type=Path, default=None, help="Defaults to outputs/<run-name>")
     parser.add_argument("--drive-dir", type=Path, default=None, help="Optional persistent mirror folder")
+    parser.add_argument(
+        "--download-dir",
+        type=Path,
+        default=None,
+        help="Optional bundle dir (defaults to /kaggle/working/outputs_for_download/<run-name> on Kaggle)",
+    )
     parser.add_argument("--hub-model-id", type=str, default=None, help="Optional private HF Hub repo")
     parser.add_argument("--push-to-hub", action="store_true")
     parser.add_argument("--hub-public", action="store_true", help="Default is private HF repo")
@@ -562,14 +619,11 @@ def main() -> None:
                 shutil.rmtree(dst_final)
             shutil.copytree(final_adapter_dir, dst_final)
         if hub_cb is not None:
-            hub_cb.api.upload_folder(
-                folder_path=str(final_adapter_dir),
-                repo_id=hub_cb.repo_id,
-                repo_type="model",
+            hub_cb.safe_upload_folder(
+                folder_path=final_adapter_dir,
                 path_in_repo=f"{args.run_name}/final_adapter",
                 commit_message=f"Upload best final_adapter ({args.run_name})",
             )
-            print(f"[hub] Uploaded {args.run_name}/final_adapter to {hub_cb.repo_id}", flush=True)
 
     saved_ckpts = [p.name for _, p in _list_checkpoints(output_dir)]
     eval_curve = [
@@ -701,13 +755,27 @@ def main() -> None:
 
     if hub_cb is not None:
         for fp in (config_path, log_path, bench_path):
-            hub_cb.api.upload_file(
-                path_or_fileobj=str(fp),
+            hub_cb.safe_upload_file(
+                file_path=fp,
                 path_in_repo=f"{args.run_name}/results/{fp.name}",
-                repo_id=hub_cb.repo_id,
-                repo_type="model",
                 commit_message=f"Upload {fp.name} ({args.run_name})",
             )
+
+    # Copy final_adapter and results JSONs to /kaggle/working/outputs_for_download/<run>/ on Kaggle (or --download-dir)
+    download_dir: Path | None = args.download_dir
+    if download_dir is None and Path("/kaggle/working").exists():
+        download_dir = Path("/kaggle/working/outputs_for_download") / run_slug
+
+    if download_dir is not None:
+        download_dir.mkdir(parents=True, exist_ok=True)
+        for fp in (config_path, log_path, bench_path):
+            shutil.copy2(fp, download_dir / fp.name)
+        if final_adapter_dir is not None and final_adapter_dir.exists():
+            dst_adapter = download_dir / "final_adapter"
+            if dst_adapter.exists():
+                shutil.rmtree(dst_adapter)
+            shutil.copytree(final_adapter_dir, dst_adapter)
+        print(f"[download] Copied results JSONs and final_adapter to {download_dir}", flush=True)
 
     print(f"Saved config -> {config_path}", flush=True)
     print(f"Saved log    -> {log_path}", flush=True)
@@ -724,6 +792,21 @@ def main() -> None:
             f"Best LoRA adapter saved to {final_adapter_dir} | files={saved_adapter_files}",
             flush=True,
         )
+    if hub_cb is not None:
+        total_up = len(hub_cb.upload_records)
+        failed_up = [r for r in hub_cb.upload_records if not r["ok"]]
+        if not failed_up:
+            print(
+                f"[hub SUMMARY] All {total_up}/{total_up} HF Hub uploads succeeded to {hub_cb.repo_id}/{args.run_name}.",
+                flush=True,
+            )
+        else:
+            failed_names = [r["target"] for r in failed_up]
+            print(
+                f"[hub SUMMARY] WARNING: {len(failed_up)}/{total_up} HF Hub upload(s) failed ({failed_names}); "
+                f"all local checkpoints and final_adapter are preserved.",
+                flush=True,
+            )
 
 
 if __name__ == "__main__":

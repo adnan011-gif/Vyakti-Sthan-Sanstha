@@ -59,4 +59,5 @@ Built reproducibly by `src/prepare_data.py` following [step4_decisions.md](step4
 - **Formatted SFT example tokens (system + sentence + chat template + target JSON)**: mean `266.56`, median `248.0`, p95 `433.0`, p99 `587.0`, max `1189`
 - **Sequence length cap (`MAX_SEQ_LEN`)**: **`768`** tokens (`34` / 20,000 = `0.170%` exceed cap).
 - **Effective tokens per training run**: `5,328,267` tokens.
-- **Estimated free-tier T4 (16 GB) GPU time** (at conservative 2,000–3,000 tok/s with QLoRA/LoRA + grad checkpointing): **`0.49–0.74 hours` per run** (`1.48–2.22 hours` total across 3 planned runs: 2 filtered seeds + 1 unfiltered ablation).
+- **Estimated free-tier T4 (16 GB) GPU time (pre-pilot assumption)** (at conservative 2,000–3,000 tok/s): `0.49–0.74 hours` per run (`1.48–2.22 hours` total across 3 planned runs).
+- **Calibrated T4 (16 GB) GPU time from 50-step `fp16` LoRA pilot** ([pilot_benchmark.json](../results/pilot_benchmark.json)): measured **`768.76` non-pad tok/s** (including validation passes every 25 steps), **`8,864.05` MB** peak GPU memory, finite losses (`0.1492` $\to$ `0.0964` train, `0.1078` $\to$ `0.0999` eval), projecting **`1.925 hours` per 20,000-row run** (`5.776 hours` total across 3 runs).
