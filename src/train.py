@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.metadata
 import inspect
 import json
 import math
@@ -38,6 +39,25 @@ from src.inference_utils import select_precision
 from src.prompts import build_inference_messages, build_sft_messages, render_chat_prompt
 
 PROCESSED_DIR = config.DATA_DIR / "processed"
+TRACKED_PACKAGES: tuple[str, ...] = (
+    "torch",
+    "transformers",
+    "peft",
+    "trl",
+    "accelerate",
+    "datasets",
+    "huggingface_hub",
+)
+
+
+def _collect_package_versions() -> dict[str, str]:
+    versions: dict[str, str] = {}
+    for pkg in TRACKED_PACKAGES:
+        try:
+            versions[pkg] = importlib.metadata.version(pkg)
+        except importlib.metadata.PackageNotFoundError:
+            versions[pkg] = "not_installed"
+    return versions
 
 
 def _load_rows(
@@ -259,6 +279,9 @@ def main() -> None:
     config.RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
+    pkg_versions = _collect_package_versions()
+    print("Package versions:", json.dumps(pkg_versions), flush=True)
+
     prec = select_precision(force_fp16=not args.bf16, prefer_bf16=args.bf16)
     use_cuda = prec["device"] == "cuda"
     gpu_name = prec["gpu_type"]
@@ -456,6 +479,7 @@ def main() -> None:
         "mode": "pilot" if args.pilot else "full",
         "run_name": args.run_name,
         "model_id": args.model_id,
+        "package_versions": pkg_versions,
         "gpu_type": gpu_name,
         "device_capability": device_capability,
         "precision": precision_str,
