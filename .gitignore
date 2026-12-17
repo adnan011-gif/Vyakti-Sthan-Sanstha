@@ -21,6 +21,7 @@ env/
 *.gguf
 checkpoints/
 outputs/
+outputs_for_download/
 wandb/
 mlruns/
 data/raw/
