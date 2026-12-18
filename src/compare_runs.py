@@ -125,6 +125,12 @@ def _summarize_run(
     }
 
 
+def _fmt_p(p_val: float, n_boot: int) -> str:
+    if p_val == 0.0:
+        return f"p < 0.001 (0 of {n_boot:,} resamples)"
+    return f"p = {p_val:.4f}"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Compare baseline and fine-tuned runs via paired bootstrap.")
     parser.add_argument("--runs", nargs="+", default=list(DEFAULT_RUNS))
@@ -175,6 +181,24 @@ def main() -> None:
         for k, v in run_results.items()
     }
 
+    ablation_conclusion: str | None = None
+    if ablation_comparison:
+        ab_ov = ablation_comparison["overall"]
+        includes_zero = ab_ov["delta_ci95_low"] <= 0.0 <= ab_ov["delta_ci95_high"]
+        if includes_zero:
+            ablation_conclusion = (
+                f"Observed delta F1 = {ab_ov['observed_delta_f1']:+.4f} "
+                f"(95% paired bootstrap CI [{ab_ov['delta_ci95_low']:+.4f}, {ab_ov['delta_ci95_high']:+.4f}], "
+                f"{_fmt_p(ab_ov['one_sided_p_value'], args.bootstrap)}); since the interval includes zero, "
+                "the improvement from noise filtering is within single-seed noise and not established."
+            )
+        else:
+            ablation_conclusion = (
+                f"Observed delta F1 = {ab_ov['observed_delta_f1']:+.4f} "
+                f"(95% paired bootstrap CI [{ab_ov['delta_ci95_low']:+.4f}, {ab_ov['delta_ci95_high']:+.4f}], "
+                f"{_fmt_p(ab_ov['one_sided_p_value'], args.bootstrap)}); the interval excludes zero."
+            )
+
     summary = {
         "test_rows": len(test_gold),
         "bootstrap_resamples": args.bootstrap,
@@ -193,6 +217,7 @@ def main() -> None:
         },
         "runs": serializable_runs,
         "ablation_filtered_vs_unfiltered": ablation_comparison,
+        "ablation_conclusion": ablation_conclusion,
         "eval_subset_hashes": hashes,
         "eval_subset_consistent": val_hash_consistent,
     }
@@ -209,7 +234,7 @@ def main() -> None:
         s = r["score"]
         ov = r["paired_vs_baseline"]["overall"] if r["paired_vs_baseline"] else None
         delta_str = (
-            f"delta={ov['observed_delta_f1']:+.4f} [{ov['delta_ci95_low']:+.4f}, {ov['delta_ci95_high']:+.4f}] p={ov['one_sided_p_value']:.4f}"
+            f"delta={ov['observed_delta_f1']:+.4f} [{ov['delta_ci95_low']:+.4f}, {ov['delta_ci95_high']:+.4f}] {_fmt_p(ov['one_sided_p_value'], args.bootstrap)}"
             if ov
             else "delta=N/A"
         )
@@ -219,11 +244,7 @@ def main() -> None:
             f"invalid={s['invalid_json_share']*100:.2f}% | {delta_str}"
         )
     if ablation_comparison:
-        ab_ov = ablation_comparison["overall"]
-        print(
-            f"[ablation filtered vs unfiltered] delta={ab_ov['observed_delta_f1']:+.4f} "
-            f"[{ab_ov['delta_ci95_low']:+.4f}, {ab_ov['delta_ci95_high']:+.4f}] p={ab_ov['one_sided_p_value']:.4f}"
-        )
+        print(f"[ablation filtered vs unfiltered] {ablation_conclusion}")
 
 
 if __name__ == "__main__":

@@ -64,6 +64,14 @@ Starting from `985,787` raw `hi` training rows:
 - `20,000` rows were sampled deterministically (`SEED=42`) from each pool while enforcing **zero internal normalised-text duplicates** within each split.
 - Programmatic verification (`src/format_check.py`) confirmed **0** invalid JSON targets, **0** entities missing from their sentence string, and **0** exact or normalised-text overlaps with `test` (or `validation`) in both `train` and `ablation_unfiltered` (and **0** test overlaps in `validation`).
 
+## Downstream Fine-Tuning Benchmarks (`Qwen/Qwen2.5-1.5B-Instruct`, `test` 867 Rows)
+
+Fine-tuning LoRA adapters (`SEED=42`, `fp16` on Tesla T4) trained on `train` (`main_filtered_s42`) vs `ablation_unfiltered` (`ablation_unfiltered_s42`):
+- **Base (`few_shot`, strict / lenient / valid-JSON-only)**: `0.3869` / `0.4106` / `0.4351` Overall F1 (`14.76%` strict invalid JSON)
+- **Fine-tuned Filtered (`main_filtered_s42`)**: **`0.6733`** (`[0.6463, 0.6990]`; `PER=0.7029`, `ORG=0.5911`, `LOC=0.7081`, `1.04%` invalid JSON)
+- **Fine-tuned Ablation (`ablation_unfiltered_s42`)**: `0.6607` (`[0.6342, 0.6872]`; `PER=0.6830`, `ORG=0.5717`, `LOC=0.7102`, `0.92%` invalid JSON)
+- **Paired bootstrap (`main_filtered_s42` vs. `ablation_unfiltered_s42`, 1,000 resamples)**: `ΔF1 = +0.0126` (`[-0.0025, +0.0274]`, `p = 0.0540`); since the 95% interval includes zero, the filtering improvement is within single-seed noise and not established (seed-to-seed variance was not measured).
+
 ## Citation
 
 If you use this dataset, please cite the original Naamapadam paper:

@@ -1,4 +1,6 @@
-"""Part 4 item 5: Reconcile entity-level errors, dump results/errors.csv, and sample 60 mistakes."""
+"""Step 6 error analysis: reconcile full-set errors, compute confusion/length/ORG stats,
+read 60-row manual labels from results/error_analysis_labels.csv, and write data_reports/error_analysis.md.
+"""
 
 from __future__ import annotations
 
@@ -8,7 +10,7 @@ import json
 import random
 import re
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -24,29 +26,56 @@ from src.scorer import load_jsonl, normalize_entity_text, parse_prediction, scor
 
 FIX_RECOMMENDATIONS: dict[str, str] = {
     "entity_type_confusion": (
-        "Oversample or re-weight disambiguation examples (e.g., ORG vs LOC for institutions/ministries, PER vs ORG/LOC for festivals/languages) and tighten type-noise filtering."
+        "Add disambiguation examples distinguishing ORG vs LOC (institutions, mosques, city datelines) and tighten type-noise filtering."
     ),
     "boundary_mismatch": (
-        "Standardize title/honourific (e.g., श्री, डा, मुख्यमंत्री) and trailing modifier/postposition span conventions in training targets."
+        "Standardize title/honorific (e.g., श्री, स्वामी, मेजर) and trailing modifier/postposition span conventions across training targets."
     ),
     "boundary_and_type_mismatch": (
         "Jointly enforce span-boundary conventions and entity-type disambiguation on multi-word organisation/location phrases."
     ),
     "true_hallucination_not_in_sentence": (
-        "Verify generated spans against input sentence substrings (or constrain decoding to sentence tokens) to eliminate ungrounded spans."
+        "Verify generated spans against input sentence substrings or constrain decoding to sentence tokens to eliminate vowel/spelling drift."
     ),
     "extra_entity_in_sentence": (
-        "Include clean negative (all-O) examples and penalize generic nouns/titles/festivals tagged as entities."
+        "Include clean negative (all-O) examples in training so the model avoids tagging common nouns, festivals, titles, and generic schemes."
     ),
     "duplicate_overgeneration_fp": (
         "Deduplicate identical repeated spans in post-processing or apply mild repetition penalty."
     ),
     "missed_entity_fn_valid_json": (
-        "Filter or relabel false-negative all-O training rows (where alignment dropped proper nouns) and expand rare/transliterated entity coverage."
+        "Filter false-negative all-O training rows and expand coverage of nested acronyms, rare proper nouns, and repeated sentence mentions."
     ),
     "missed_entity_fn_truncated_json": (
-        "Increase max_new_tokens from 256 to 512 on long multi-entity sentences (all 9 invalid-JSON rows hit the 256-token cap mid-JSON; 0 repetition loops)."
+        "Increase max_new_tokens from 256 to 512 on dense multi-entity lists so JSON generation completes cleanly."
     ),
+}
+
+SAMPLE_KIND_METADATA: dict[str, dict[str, str]] = {
+    "spurious_entity": {
+        "title": "Spurious entity (present in sentence, absent in gold)",
+        "fix": "Include clean negative (all-O) training sentences and filter/penalize generic nouns, festivals, role titles, and scheme names.",
+    },
+    "boundary_error": {
+        "title": "Boundary error (partial overlap, honorific/modifier drift, split or merged span)",
+        "fix": "Clean and standardize ORG/LOC modifier and PER honorific span boundaries in training data, plus add parentheses-splitting examples like 'भाजपा ( ब )'.",
+    },
+    "missed_entity": {
+        "title": "Missed entity (false negative in valid JSON)",
+        "fix": "Drop or relabel false-negative all-O training rows caused by weak alignment and oversample dense multi-entity sentences.",
+    },
+    "wrong_type": {
+        "title": "Wrong entity type (exact span text, wrong PER/ORG/LOC label)",
+        "fix": "Add targeted ORG vs LOC disambiguation examples (campuses, religious buildings, and regional offices) and re-balance type weights.",
+    },
+    "gold_label_questionable": {
+        "title": "Questionable gold label (noisy upstream annotation)",
+        "fix": "Audit Naamapadam silver-to-gold boundaries/types (e.g., verb participles merged into names or city datelines tagged ORG) or report cleaned-test sensitivity.",
+    },
+    "invalid_json": {
+        "title": "Invalid JSON (output truncated at max_new_tokens=256)",
+        "fix": "Raise max_new_tokens from 256 to 512 (or apply JSON-closing constrained decoding) for long multi-entity lists.",
+    },
 }
 
 
@@ -104,7 +133,6 @@ def _reconcile_row_errors(
 
     pred_items = [(normalize_entity_text(e["text"]), e["type"]) for e in pred_entities]
 
-    # 1. Exact multiset TP matching (identical to scorer.py)
     gold_counter = Counter(gold_items)
     pred_counter = Counter(pred_items)
     tp_counter = gold_counter & pred_counter
@@ -132,7 +160,6 @@ def _reconcile_row_errors(
     used_p = [False] * len(unmatched_pred)
     events: list[dict[str, Any]] = []
 
-    # 2. Pair 1-to-1 exact text with wrong type -> entity_type_confusion (1 FP + 1 FN = 1 error)
     for pi, (pt, ptype) in enumerate(unmatched_pred):
         for gi, (gt, gtype) in enumerate(unmatched_gold):
             if not used_g[gi] and pt == gt and ptype != gtype:
@@ -149,7 +176,6 @@ def _reconcile_row_errors(
                 )
                 break
 
-    # 3. Pair 1-to-1 overlapping span with same type -> boundary_mismatch (1 FP + 1 FN = 1 error)
     for pi, (pt, ptype) in enumerate(unmatched_pred):
         if used_p[pi]:
             continue
@@ -168,7 +194,6 @@ def _reconcile_row_errors(
                 )
                 break
 
-    # 4. Pair 1-to-1 overlapping span with different type -> boundary_and_type_mismatch
     for pi, (pt, ptype) in enumerate(unmatched_pred):
         if used_p[pi]:
             continue
@@ -187,7 +212,6 @@ def _reconcile_row_errors(
                 )
                 break
 
-    # 5. Classify remaining unpaired FPs (each consumes 1 FP)
     all_gold_texts = [(gt, gtype) for gt, gtype in gold_items]
     for pi, (pt, ptype) in enumerate(unmatched_pred):
         if used_p[pi]:
@@ -209,7 +233,6 @@ def _reconcile_row_errors(
                 }
             )
         else:
-            # Check if this FP overlaps an already-matched TP gold entity in the same sentence
             overlaps_matched_gold = next(
                 ((gt, gtype) for gt, gtype in all_gold_texts if _spans_overlap(pt, gt)),
                 None,
@@ -236,7 +259,6 @@ def _reconcile_row_errors(
                     }
                 )
 
-    # 6. Classify remaining unpaired FNs (each consumes 1 FN)
     for gi, (gt, gtype) in enumerate(unmatched_gold):
         if used_g[gi]:
             continue
@@ -261,8 +283,38 @@ def _reconcile_row_errors(
     }
 
 
+def _load_sample_labels(labels_path: Path, expected_ids: list[int]) -> list[dict[str, Any]]:
+    """Load and validate results/error_analysis_labels.csv (columns: row_id, category, reason)."""
+    if not labels_path.exists():
+        raise FileNotFoundError(
+            f"Missing {labels_path}; create the manual 60-row annotation CSV first."
+        )
+    with labels_path.open("r", encoding="utf-8", newline="") as f:
+        reader = csv.DictReader(f)
+        if reader.fieldnames != ["row_id", "category", "reason"]:
+            raise ValueError(
+                f"{labels_path} must have exact columns ['row_id', 'category', 'reason'], got {reader.fieldnames}"
+            )
+        rows: list[dict[str, Any]] = []
+        for row in reader:
+            rid = int(row["row_id"])
+            cat = row["category"].strip()
+            rsn = row["reason"].strip()
+            if not cat or not rsn:
+                raise ValueError(f"Empty category/reason in {labels_path} at row_id={rid}")
+            rows.append({"row_id": rid, "category": cat, "reason": rsn})
+
+    got_ids = sorted(r["row_id"] for r in rows)
+    if got_ids != sorted(expected_ids):
+        raise ValueError(
+            f"{labels_path} row_ids do not match SEED={config.SEED} 60-row sample: "
+            f"missing={set(expected_ids) - set(got_ids)}, extra={set(got_ids) - set(expected_ids)}"
+        )
+    return rows
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Reconcile error counts, dump errors.csv, and sample 60.")
+    parser = argparse.ArgumentParser(description="Reconcile error counts, read 60-row CSV, write error_analysis.md.")
     parser.add_argument(
         "--preds",
         type=Path,
@@ -270,6 +322,11 @@ def main() -> None:
     )
     parser.add_argument("--sample-size", type=int, default=60)
     parser.add_argument("--out-csv", type=Path, default=config.RESULTS_DIR / "errors.csv")
+    parser.add_argument(
+        "--labels-csv",
+        type=Path,
+        default=config.RESULTS_DIR / "error_analysis_labels.csv",
+    )
     parser.add_argument("--out-json", type=Path, default=config.RESULTS_DIR / "error_analysis.json")
     parser.add_argument("--out-md", type=Path, default=config.DATA_REPORTS_DIR / "error_analysis.md")
     args = parser.parse_args()
@@ -281,6 +338,7 @@ def main() -> None:
     ds = load_naamapadam_hi(verify_tags=False, splits_to_load=("test",))
     test_rows = build_test_rows(ds)
     assert len(pred_lines) == len(test_rows)
+    row_by_idx = {r["test_idx"]: r for r in test_rows}
 
     test_gold = [r["entities"] for r in test_rows]
     scorer_res = score_predictions(test_gold, pred_lines)
@@ -292,6 +350,17 @@ def main() -> None:
     invalid_subkind_counts: Counter[str] = Counter()
     mistake_rows: list[dict[str, Any]] = []
 
+    exact_type_conf: Counter[tuple[str, str]] = Counter()
+    boundary_type_conf: Counter[tuple[str, str]] = Counter()
+    gold_len_dist: Counter[int] = Counter()
+    pred_len_dist: Counter[int] = Counter()
+    errors_by_gold_type: dict[str, Counter[str]] = defaultdict(Counter)
+    errors_by_pred_type: dict[str, Counter[str]] = defaultdict(Counter)
+    invalid_row_details: list[dict[str, Any]] = []
+    over_long_unmatched_count = 0
+    same_type_spacing_mismatch_count = 0
+    ungrounded_duplicate_count = 0
+
     total_tp = 0
     total_fp = 0
     total_fn = 0
@@ -300,17 +369,40 @@ def main() -> None:
     unpaired_fn_events = 0
 
     for row, raw_pred in zip(test_rows, pred_lines):
+        norm_sent = normalize_entity_text(row["sentence"])
+        for g in row["entities"]:
+            gold_len_dist[len(normalize_entity_text(g["text"]).split())] += 1
+
         res = _reconcile_row_errors(
             row["sentence"], row["entities"], raw_pred, tokenizer, config.MAX_NEW_TOKENS
         )
         total_tp += res["tp"]
         total_fp += res["fp"]
         total_fn += res["fn"]
+
+        if res["is_valid_json"]:
+            for p in res["pred_entities"]:
+                pred_len_dist[len(normalize_entity_text(p["text"]).split())] += 1
+            pc = Counter((normalize_entity_text(p["text"]), p["type"]) for p in res["pred_entities"])
+            for (pt, _), cnt in pc.items():
+                if cnt > 1 and pt and cnt > norm_sent.count(pt):
+                    ungrounded_duplicate_count += cnt - norm_sent.count(pt)
+
         if not res["is_mistake_row"]:
             continue
 
         if res["invalid_subkind"]:
             invalid_subkind_counts[res["invalid_subkind"]] += 1
+            ntok = len(tokenizer.encode(raw_pred, add_special_tokens=False))
+            invalid_row_details.append(
+                {
+                    "test_idx": row["test_idx"],
+                    "subkind": res["invalid_subkind"],
+                    "generated_tokens": ntok,
+                    "gold_entities_lost": len(row["entities"]),
+                    "sentence_tokens": len(row["tokens"]),
+                }
+            )
 
         row_cats: list[str] = []
         for ev in res["events"]:
@@ -325,6 +417,22 @@ def main() -> None:
                 unpaired_fp_events += 1
             elif has_g:
                 unpaired_fn_events += 1
+
+            if cat == "entity_type_confusion":
+                exact_type_conf[(ev["gold_type"], ev["pred_type"])] += 1
+            elif cat == "boundary_and_type_mismatch":
+                boundary_type_conf[(ev["gold_type"], ev["pred_type"])] += 1
+            elif cat == "boundary_mismatch":
+                if ev["pred"] != ev["gold"] and ev["pred"].replace(" ", "") == ev["gold"].replace(" ", ""):
+                    same_type_spacing_mismatch_count += 1
+
+            if has_p and len(ev["pred"].split()) >= 5:
+                over_long_unmatched_count += 1
+
+            if "gold_type" in ev and not ev.get("unpaired_overlap_with_matched_gold", False):
+                errors_by_gold_type[ev["gold_type"]][cat] += 1
+            if "pred_type" in ev:
+                errors_by_pred_type[ev["pred_type"]][cat] += 1
 
         mistake_rows.append(
             {
@@ -341,7 +449,6 @@ def main() -> None:
             }
         )
 
-    # Strict mathematical reconciliation assertions (fail if counts do not reconcile!)
     assert total_tp == scorer_tp, f"TP mismatch: {total_tp} vs scorer {scorer_tp}"
     assert total_fp == scorer_fp, f"FP mismatch: {total_fp} vs scorer {scorer_fp}"
     assert total_fn == scorer_fn, f"FN mismatch: {total_fn} vs scorer {scorer_fn}"
@@ -393,13 +500,69 @@ def main() -> None:
     sample_n = min(args.sample_size, len(mistake_rows))
     sampled = rng.sample(mistake_rows, sample_n) if mistake_rows else []
     sampled.sort(key=lambda r: r["test_idx"])
+    sampled_ids = [r["test_idx"] for r in sampled]
+    mistake_by_idx = {r["test_idx"]: r for r in mistake_rows}
+
+    # Reproducibly read manual 60-row categorisation from results/error_analysis_labels.csv
+    label_rows = _load_sample_labels(args.labels_csv, sampled_ids)
+    sample_category_counts = Counter(r["category"] for r in label_rows)
+    assert sum(sample_category_counts.values()) == len(sampled), "Sample counts must sum to sample size"
+
+    labels_by_cat: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for lr in label_rows:
+        m = mistake_by_idx[lr["row_id"]]
+        labels_by_cat[lr["category"]].append(
+            {
+                "row_id": lr["row_id"],
+                "category": lr["category"],
+                "reason": lr["reason"],
+                "sentence": m["sentence"],
+                "gold": json.dumps(m["gold_entities"], ensure_ascii=False),
+                "pred": m["raw_pred"],
+            }
+        )
+
+    confusion_exact = {f"{g}->{p}": c for (g, p), c in exact_type_conf.most_common()}
+    confusion_boundary = {f"{g}->{p}": c for (g, p), c in boundary_type_conf.most_common()}
+
+    org_summary = {
+        "org_test_f1": scorer_res["per_type"]["ORG"]["f1"],
+        "org_tp": scorer_res["per_type"]["ORG"]["tp"],
+        "org_fp": scorer_res["per_type"]["ORG"]["fp"],
+        "org_fn": scorer_res["per_type"]["ORG"]["fn"],
+        "org_extra_fp": errors_by_pred_type["ORG"]["extra_entity_in_sentence"],
+        "total_extra_fp": category_counts["extra_entity_in_sentence"],
+        "org_extra_share_of_all_extra_fp": round(
+            errors_by_pred_type["ORG"]["extra_entity_in_sentence"]
+            / max(1, category_counts["extra_entity_in_sentence"]),
+            4,
+        ),
+        "org_gold_missed_valid_json": errors_by_gold_type["ORG"]["missed_entity_fn_valid_json"],
+        "org_gold_missed_truncated": errors_by_gold_type["ORG"]["missed_entity_fn_truncated_json"],
+        "org_gold_boundary_mismatch": errors_by_gold_type["ORG"]["boundary_mismatch"],
+        "org_pred_boundary_mismatch": errors_by_pred_type["ORG"]["boundary_mismatch"],
+        "org_to_loc_exact": exact_type_conf[("ORG", "LOC")],
+        "org_to_loc_boundary": boundary_type_conf[("ORG", "LOC")],
+        "loc_to_org_exact": exact_type_conf[("LOC", "ORG")],
+        "loc_to_org_boundary": boundary_type_conf[("LOC", "ORG")],
+        "org_to_per_exact": exact_type_conf[("ORG", "PER")],
+        "org_to_per_boundary": boundary_type_conf[("ORG", "PER")],
+    }
 
     payload = {
         "predictions_file": str(preds_path),
         "errors_csv": str(args.out_csv),
+        "labels_csv": str(args.labels_csv),
+        "attribution_note": (
+            "Manual sample categorisation in results/error_analysis_labels.csv was performed by the "
+            "coding agent (Antigravity / Claude) from reading the 60 sampled examples and has not been "
+            "independently verified by a second human annotator."
+        ),
         "total_test_rows": len(test_rows),
         "total_mistake_rows": len(mistake_rows),
         "exact_match_rows": len(test_rows) - len(mistake_rows),
+        "sample_manual_rows_count": len(label_rows),
+        "sample_manual_category_counts": dict(sample_category_counts.most_common()),
         "reconciliation": {
             "unit": "entity-level error events (1-to-1 paired FP+FN errors counted once)",
             "scorer_tp": scorer_tp,
@@ -416,60 +579,172 @@ def main() -> None:
         },
         "entity_error_category_counts": dict(category_counts.most_common()),
         "invalid_json_subkinds": dict(invalid_subkind_counts.most_common()),
-        "sampled_mistake_rows_count": len(sampled),
+        "invalid_json_rows": invalid_row_details,
+        "type_confusion_exact_span": confusion_exact,
+        "type_confusion_with_boundary_overlap": confusion_boundary,
+        "span_token_length_distribution": {
+            "gold": {str(k): v for k, v in sorted(gold_len_dist.items())},
+            "predicted_valid_json": {str(k): v for k, v in sorted(pred_len_dist.items())},
+        },
+        "full_set_auxiliary_checks": {
+            "same_type_spacing_only_mismatches": same_type_spacing_mismatch_count,
+            "ungrounded_duplicate_overgeneration_beyond_sentence": ungrounded_duplicate_count,
+            "over_long_unmatched_pred_ge5_tokens": over_long_unmatched_count,
+        },
+        "org_analysis": org_summary,
         "fix_recommendations": FIX_RECOMMENDATIONS,
-        "sampled_mistakes": sampled,
     }
     args.out_json.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # Build data_reports/error_analysis.md (preserving attribution note)
+    # Build plain-language data_reports/error_analysis.md
     md_lines = [
         "# Error Analysis on Test Split (`main_filtered_s42`)",
         "",
-        "> **Attribution & Verification Note**: Error categorisation in this report and the per-example "
-        "labels/reasons in [results/error_analysis_labels.csv](../results/error_analysis_labels.csv) were "
-        "produced by the AI coding agent (Antigravity) after inspecting the 60 sampled test examples and have "
-        "**not** been independently verified by a human annotator.",
+        "> **Attribution & Verification Note**: The categorisation and one-line reasons in "
+        "[results/error_analysis_labels.csv](../results/error_analysis_labels.csv) and this report were "
+        "done by the coding agent (Antigravity / Claude) from reading the 60 sampled examples and have "
+        "**not** been independently verified by a second human annotator.",
         "",
-        f"Analyzed **{len(test_rows)}** test sentences (**{len(mistake_rows)}** mistake rows dumped to "
-        f"[errors.csv](../results/errors.csv); **{len(test_rows) - len(mistake_rows)}** exact row matches).",
+        f"Evaluated all **{len(test_rows)}** test sentences (`TP = {scorer_tp:,}`, `FP = {scorer_fp:,}`, "
+        f"`FN = {scorer_fn:,}`, `F1 = {scorer_res['overall']['f1']:.4f}`): **{len(test_rows) - len(mistake_rows)}** "
+        f"exact row matches and **{len(mistake_rows)}** mistake rows dumped to [errors.csv](../results/errors.csv).",
         "",
-        "## 1. Reconciled Entity-Level Error Counts",
+        "> **Sample vs. Full-Set Scope**: **Section 1** reports manual row-level counts computed directly by "
+        "`src/error_analysis.py` from the **60-row random sample** (`SEED=42`) in "
+        "[error_analysis_labels.csv](../results/error_analysis_labels.csv). **Sections 2–5** report automatic "
+        "rule-based counts over **all 515 mistake rows / 867 test rows**.",
         "",
-        f"- **Scorer raw totals**: `TP = {scorer_tp:,}`, `FP = {scorer_fp:,}`, `FN = {scorer_fn:,}` (`FP + FN = {scorer_fp + scorer_fn:,}`).",
-        f"- **1-to-1 error accounting**: Every paired mistake (`entity_type_confusion`, `boundary_mismatch`, `boundary_and_type_mismatch` with a remaining gold entity) pairs **1 FP + 1 FN** and is counted **once** (`{paired_events}` paired errors). Remaining unpaired FPs = `{unpaired_fp_events}`; remaining unpaired FNs = `{unpaired_fn_events}`.",
-        f"- **Exact reconciliation checks**: `FP: {paired_events} + {unpaired_fp_events} = {scorer_fp}` | `FN: {paired_events} + {unpaired_fn_events} = {scorer_fn}` | **Total entity-level errors**: `{total_entity_errors:,}` (`{scorer_fp} + {scorer_fn} - {paired_events}`).",
+        "## 1. 60-Row Manual Sample Breakdown (Computed from `results/error_analysis_labels.csv`)",
         "",
-        "| Entity-Level Error Category | Count | Share | Suggested Fix |",
+        "| Category (60-Row Sample, 1 Label/Row) | Rows | Share | Likely Fix |",
         "|---|---:|---:|---|",
     ]
+    for cat, cnt in sample_category_counts.most_common():
+        meta = SAMPLE_KIND_METADATA.get(cat, {"fix": ""})
+        md_lines.append(
+            f"| `{cat}` | {cnt} | {cnt / len(label_rows) * 100:.1f}% | {meta['fix']} |"
+        )
+    md_lines.append(f"| **Total sampled mistake rows** | **{len(label_rows)}** | **100.0%** | |")
+
+    md_lines.extend(
+        [
+            "",
+            "### Examples and Fixes by Sample Category",
+            "",
+        ]
+    )
+    for cat, cnt in sample_category_counts.most_common():
+        meta = SAMPLE_KIND_METADATA.get(cat, {"title": cat, "fix": ""})
+        exs = labels_by_cat[cat]
+        md_lines.append(f"#### `{cat}` — {meta['title']} ({cnt} / {len(label_rows)} sampled rows)")
+        md_lines.append(f"- **Likely fix**: {meta['fix']}")
+        for ex in exs[:2]:
+            md_lines.append(
+                f"- **Example (`test[{ex['row_id']}]`)**: `{ex['sentence']}` | **Gold**: `{ex['gold']}` | "
+                f"**Pred**: `{ex['pred']}` — *{ex['reason']}*"
+            )
+        if cat == "invalid_json" and len(exs) == 1:
+            # Also cite a second real invalid-JSON row from the full 9 truncated rows
+            extra_inv = row_by_idx[226]
+            md_lines.append(
+                f"- **Example 2 (full-set `test[226]`)**: `{extra_inv['sentence']}` | "
+                f"**Gold count**: `{len(extra_inv['entities'])}` | **Pred tail**: `{pred_lines[226][-80:]}` — "
+                "*Hit `max_new_tokens=256` mid-JSON on a 19-entity cricket roster.*"
+            )
+        md_lines.append("")
+
+    md_lines.extend(
+        [
+            "## 2. Full-Set Reconciled Entity-Level Error Counts (All `515` Mistake Rows / `867` Test Rows)",
+            "",
+            f"- **Scorer raw totals**: `TP = {scorer_tp:,}`, `FP = {scorer_fp:,}`, `FN = {scorer_fn:,}` (`FP + FN = {scorer_fp + scorer_fn:,}`).",
+            f"- **1-to-1 error accounting**: Every paired mistake (`entity_type_confusion`, `boundary_mismatch`, "
+            f"`boundary_and_type_mismatch` paired with a remaining gold entity) consumes **1 FP + 1 FN** and is counted **once** (`{paired_events}` paired errors). "
+            f"Unpaired FPs = `{unpaired_fp_events}`; unpaired FNs = `{unpaired_fn_events}`.",
+            f"- **Exact reconciliation**: `FP: {paired_events} + {unpaired_fp_events} = {scorer_fp}` | "
+            f"`FN: {paired_events} + {unpaired_fn_events} = {scorer_fn}` | **Total reconciled entity-level errors**: `{total_entity_errors:,}`.",
+            "",
+            "| Entity-Level Error Category (Full Test Set) | Count | Share | Suggested Fix |",
+            "|---|---:|---:|---|",
+        ]
+    )
     for cat, cnt in category_counts.most_common():
         md_lines.append(
             f"| `{cat}` | {cnt} | {cnt / total_entity_errors * 100:.1f}% | {FIX_RECOMMENDATIONS.get(cat, '')} |"
         )
     md_lines.append(f"| **Total reconciled entity-level errors** | **{total_entity_errors}** | **100.0%** | |")
 
-    if invalid_subkind_counts:
-        md_lines.extend(
-            [
-                "",
-                "## 2. Invalid-JSON Breakdown (`9` Rows)",
-                "",
-            ]
-        )
-        for sk, cnt in invalid_subkind_counts.most_common():
-            md_lines.append(f"- `{sk}`: **{cnt}** rows (0 repetition loops, 0 non-truncation syntax errors).")
+    md_lines.extend(
+        [
+            "",
+            "### Observed Negative / Edge Checks Across the Full Set",
+            f"- **True hallucination (text not in sentence)**: **`{category_counts['true_hallucination_not_in_sentence']}`** event (`test[256]`: sentence `'ऍरिस ( बौना ग्रह )'` -> predicted `'एरिस'`, Devanagari chandra-e normalization).",
+            f"- **Duplicate over-generation beyond sentence multiplicity**: **`{ungrounded_duplicate_count}`** events (repeating spans already in the sentence matches multi-mention inputs rather than repetition loops).",
+            f"- **Same-type spacing/whitespace-only mismatch**: **`{same_type_spacing_mismatch_count}`** events.",
+            f"- **Over-long unmatched predictions (`>= 5` tokens)**: **`{over_long_unmatched_count}`** spans (e.g., `test[8]` `'चीनी शॉर्ट - वीडियो मेकिंग ऐप टिकटॉक'` vs gold `'टिकटॉक'`).",
+            "",
+            f"## 3. Invalid-JSON Classification (`{len(invalid_row_details)}` Rows Out of `867`)",
+            "",
+            f"- `max_new_tokens_truncation`: **`{invalid_subkind_counts.get('max_new_tokens_truncation', 0)}`** rows "
+            f"(`0` repetition loops, `0` non-truncation syntax errors). Every failure is valid JSON up to the `256`-token generation cap on long multi-entity lists (`test[41, 92, 226, 327, 552, 590, 698, 742, 755]`), losing **{category_counts['missed_entity_fn_truncated_json']}** gold entities.",
+            "- **Real examples**: `test[41]` (14 gold defense companies, truncated at `'...टॉक प्रो रेडि'`) and `test[552]` (19 gold athletes, truncated mid-object).",
+            "- **Likely fix**: Increase `--max-new-tokens` from `256` to `512` (recovers at most those `109` gold entities across the `9` rows).",
+            "",
+            "## 4. Automatic Type Confusion Matrix & Span-Length Distribution (Full Set)",
+            "",
+            "### Type Confusion Matrix (`Gold -> Pred`)",
+            "",
+            "| Confusion Pair (`Gold -> Pred`) | Exact-Span Match | Boundary Overlap + Wrong Type | Total |",
+            "|---|---:|---:|---:|",
+        ]
+    )
+    all_pairs = sorted(set(exact_type_conf.keys()) | set(boundary_type_conf.keys()), key=lambda k: -(exact_type_conf[k] + boundary_type_conf[k]))
+    for g_t, p_t in all_pairs:
+        ex_c = exact_type_conf[(g_t, p_t)]
+        bd_c = boundary_type_conf[(g_t, p_t)]
+        md_lines.append(f"| `{g_t} -> {p_t}` | {ex_c} | {bd_c} | {ex_c + bd_c} |")
 
-    md_lines.extend(["", f"## 3. Sampled Mistakes ({len(sampled)} Random Rows, Seed {config.SEED})", ""])
-    for i, ex in enumerate(sampled, 1):
-        md_lines.append(
-            f"### {i}. `test[{ex['test_idx']}]` — Categories: `{', '.join(ex['categories_unique'])}` "
-            f"(FP={ex['fp']}, FN={ex['fn']})"
-        )
-        md_lines.append(f"- **Sentence**: `{ex['sentence']}`")
-        md_lines.append(f"- **Gold**: `{json.dumps(ex['gold_entities'], ensure_ascii=False)}`")
-        md_lines.append(f"- **Pred**: `{ex['raw_pred']}`")
-        md_lines.append("")
+    md_lines.extend(
+        [
+            "",
+            "### Entity Span Token-Length Distribution (Whitespace Tokens)",
+            "",
+            "| Tokens per Entity | Gold Entities | Predicted Entities (Valid JSON) |",
+            "|---:|---:|---:|",
+        ]
+    )
+    all_lens = sorted(set(gold_len_dist.keys()) | set(pred_len_dist.keys()))
+    for tok_len in all_lens:
+        md_lines.append(f"| {tok_len} | {gold_len_dist[tok_len]} | {pred_len_dist[tok_len]} |")
+    md_lines.append(
+        f"| **Total** | **{sum(gold_len_dist.values())}** | **{sum(pred_len_dist.values())}** |"
+    )
+
+    md_lines.extend(
+        [
+            "",
+            "## 5. Deep Dive: Why `ORG` Is the Weakest Entity Type (`F1 = 0.5911`)",
+            "",
+            f"`ORG` lags `PER` (`{scorer_res['per_type']['PER']['f1']:.4f}`) and `LOC` (`{scorer_res['per_type']['LOC']['f1']:.4f}`) by over `11` F1 points "
+            f"(`Precision = {scorer_res['per_type']['ORG']['precision']:.4f}`, `Recall = {scorer_res['per_type']['ORG']['recall']:.4f}`, "
+            f"`TP = {org_summary['org_tp']}`, `FP = {org_summary['org_fp']}`, `FN = {org_summary['org_fn']}`). "
+            "Automatic counts across all test rows show three concrete patterns:",
+            "",
+            f"1. **Heavy over-prediction of generic multi-word nouns as `ORG` (observed)**: Predicted `ORG` accounts for **{org_summary['org_extra_fp']} / {org_summary['total_extra_fp']} "
+            f"({org_summary['org_extra_share_of_all_extra_fp']*100:.1f}%)** of all `extra_entity_in_sentence` false positives—far more than `LOC` (`{errors_by_pred_type['LOC']['extra_entity_in_sentence']}`) or `PER` (`{errors_by_pred_type['PER']['extra_entity_in_sentence']}`). "
+            "In sampled rows, the model routinely tags schemes, administrative units, product kits, and common noun phrases (e.g., `'टास्क फोर्स'` in `test[168]`, `'जिला प्रशासन'` in `test[250]`, `'वॉट्सएप ग्रुप'` in `test[335]`, `'दिव्या जीवन किट'` in `test[601]`, `'आशा प्रशिक्षण'` in `test[666]`).",
+            f"2. **`ORG` vs. `LOC` institutional/location ambiguity (observed)**: `ORG <-> LOC` accounts for `{org_summary['org_to_loc_exact'] + org_summary['loc_to_org_exact']}` exact-span confusions (`ORG->LOC={org_summary['org_to_loc_exact']}`, `LOC->ORG={org_summary['loc_to_org_exact']}`) and `{org_summary['org_to_loc_boundary'] + org_summary['loc_to_org_boundary']}` boundary+type overlaps (`ORG->LOC={org_summary['org_to_loc_boundary']}`, `LOC->ORG={org_summary['loc_to_org_boundary']}`). Examples include `'मुतंगी मस्जिद'` (`test[321]`), `'वेद व्यास कॉलेज मधेपुरा'` (`test[545]`), `'सुंदरबनी कॉलेज'` (`test[47]`), and `'दिल्ली विधानसभा'` (`test[211]`).",
+            f"3. **`ORG` acronyms, missed entities, and boundary splits (observed)**: Gold `ORG` suffers `{org_summary['org_gold_missed_valid_json']}` missed entities in valid JSON (higher than `LOC={errors_by_gold_type['LOC']['missed_entity_fn_valid_json']}` and `PER={errors_by_gold_type['PER']['missed_entity_fn_valid_json']}`, even though `ORG` has fewer gold entities than `PER` or `LOC`!) plus `{org_summary['org_gold_boundary_mismatch']}` boundary mismatches on gold `ORG` (e.g., splitting `'भारतीय जनता पार्टी ( भाजपा )'` in `test[536]`, `'जद ( यू )'` in `test[313]`, or missing `'संघ'` in `test[194]` and `'राजग'` in `test[313]`).",
+            "- **Hypotheses (not directly proven from test predictions alone)**: First, Naamapadam's weak alignment likely assigns inconsistent `ORG` vs `LOC` labels to buildings, colleges, and city-headed offices (`LOC->ORG` or `ORG->LOC` depending on postposition like `'में'`), giving the 1.5B LoRA adapter mixed supervision. Second, descriptive Hindi noun phrases (`... मंत्रालय`, `... समिति`, `... मिशन`, `... योजना`) resemble valid `ORG` heads syntactically, driving the `172` extra `ORG` FPs when positive-only bias is learned.",
+            "",
+            f"## 6. Full 60-Row Sample Table (from `results/error_analysis_labels.csv`, `SEED={config.SEED}`)",
+            "",
+            "| # | `row_id` | Assigned Category | One-Line Reason |",
+            "|---:|---:|---|---|",
+        ]
+    )
+    for i, lr in enumerate(sorted(label_rows, key=lambda r: r["row_id"]), 1):
+        md_lines.append(f"| {i} | `test[{lr['row_id']}]` | `{lr['category']}` | {lr['reason']} |")
 
     args.out_md.write_text("\n".join(md_lines), encoding="utf-8")
 
@@ -478,7 +753,8 @@ def main() -> None:
         f"(FP={paired_events}+{unpaired_fp_events}={scorer_fp}, "
         f"FN={paired_events}+{unpaired_fn_events}={scorer_fn})"
     )
-    print("Category counts:", dict(category_counts.most_common()))
+    print("Full-set category counts:", dict(category_counts.most_common()))
+    print("60-row sample counts (from CSV):", dict(sample_category_counts.most_common()))
     print("Invalid-JSON subkinds:", dict(invalid_subkind_counts.most_common()))
 
 

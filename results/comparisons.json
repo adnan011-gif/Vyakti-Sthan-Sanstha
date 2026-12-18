@@ -400,6 +400,7 @@
       }
     }
   },
+  "ablation_conclusion": "Observed delta F1 = +0.0126 (95% paired bootstrap CI [-0.0025, +0.0274], p = 0.0540); since the interval includes zero, the improvement from noise filtering is within single-seed noise and not established.",
   "eval_subset_hashes": {
     "main_filtered_s42": "e3c15455f22e5d98",
     "ablation_unfiltered_s42": "e3c15455f22e5d98"
