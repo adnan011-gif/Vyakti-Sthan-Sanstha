@@ -242,8 +242,8 @@ def main() -> None:
             "",
             "## 4. What We Would Do Next (1 Week & Bigger GPU)",
             "",
+            "- **Raise `max_new_tokens=256` truncation cap to `512`**: All `9` invalid-JSON outputs in `main_filtered_s42` were valid JSON prefixes cut off at `256` tokens on dense multi-entity lists (`0` repetition loops); a `512`-token cap would recover at most the entities in those `9` truncated rows (`109` gold entities).",
             "- **Multi-seed runs**: Re-run `main_filtered` across 3+ seeds (`42, 43, 44`) to measure seed-to-seed variance directly and determine whether the `+0.0126` filtering gain holds across seeds.",
-            "- **Raise `max_new_tokens` to 512**: All 9 invalid-JSON outputs in `main_filtered_s42` were valid JSON prefixes truncated at `max_new_tokens=256` on dense list sentences.",
             "- **Filter false-negative `all-O` training rows**: Weak-supervision agreement using an Indic encoder (`MuRIL` / `IndicBERT`) to drop or relabel `all-O` rows that miss obvious proper nouns.",
             "- **Scale `N` & cross-lingual checks**: Train on `100k–200k` filtered rows for 2–3 epochs on an A10G/A100 (`bf16`), and evaluate on another `naamapadam` language config plus CoNLL-2003.",
             "",
@@ -252,24 +252,36 @@ def main() -> None:
         ]
     )
     if err:
+        rec = err.get("reconciliation", {})
         inv_sub = err.get("invalid_json_subkinds", {})
         inv_summary = ", ".join(f"`{k}`={v}" for k, v in inv_sub.items())
+        cat_counts = err.get("entity_error_category_counts", {})
+        total_err_events = sum(cat_counts.values())
         lines.append(
             f"Exported all **{err.get('total_mistake_rows', 0)}** mistake rows (out of {err.get('total_test_rows', 867)} test rows; "
             f"**{err.get('exact_match_rows', 0)}** exact row matches) to [errors.csv](results/errors.csv) and audited "
-            f"**{err.get('sampled_mistake_rows_count', 0)}** random mistakes in [error_analysis.md](data_reports/error_analysis.md):"
+            f"**{err.get('sampled_mistake_rows_count', 0)}** random mistakes in [error_analysis_labels.csv](results/error_analysis_labels.csv) "
+            f"and [error_analysis.md](data_reports/error_analysis.md) *(categorisation and one-line reasons written by the coding agent and not independently verified)*."
         )
+        if rec:
+            lines.append(
+                f"- **Reconciled entity-level error accounting**: Scorer totals `FP = {rec['scorer_fp']}`, `FN = {rec['scorer_fn']}` "
+                f"(`FP + FN = {rec['scorer_raw_fp_plus_fn']}`). Pairing `{rec['paired_1to1_errors']}` 1-to-1 boundary/type errors once "
+                f"yields **`{total_err_events:,}`** total entity-level errors "
+                f"(`FP: {rec['check_fp']}`; `FN: {rec['check_fn']}`)."
+            )
         if inv_summary:
             lines.append(
-                f"- **Invalid-JSON breakdown (`{sum(inv_sub.values())}` rows)**: {inv_summary} (0 repetition loops; 0 malformed syntax errors before cutoff)."
+                f"- **Invalid-JSON breakdown (`{sum(inv_sub.values())}` rows)**: {inv_summary} (`0` repetition loops; `0` non-truncation syntax errors)."
             )
         lines.append("")
-        lines.append("| Mistake Kind | Test Rows | Sampled (N=" + str(err.get("sampled_mistake_rows_count", 0)) + ") | Suggested Fix |")
+        lines.append("| Entity-Level Error Category | Count | Share | Suggested Fix |")
         lines.append("|---|---:|---:|---|")
-        for kind, cnt in err.get("all_mistakes_kind_counts", {}).items():
-            scnt = err.get("sampled_kind_counts", {}).get(kind, 0)
+        for kind, cnt in cat_counts.items():
+            share = (cnt / total_err_events * 100) if total_err_events else 0.0
             fix = err.get("fix_recommendations", {}).get(kind, "")
-            lines.append(f"| `{kind}` | {cnt} | {scnt} | {fix} |")
+            lines.append(f"| `{kind}` | {cnt} | {share:.1f}% | {fix} |")
+        lines.append(f"| **Total reconciled entity-level errors** | **{total_err_events}** | **100.0%** | |")
     else:
         lines.append("*(Run `python src/error_analysis.py` after evaluation to populate.)*")
 

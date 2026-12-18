@@ -53,24 +53,27 @@ Fine-tuning a `< 2B` open-weight language model (`Qwen/Qwen2.5-1.5B-Instruct`) w
 
 ## 4. What We Would Do Next (1 Week & Bigger GPU)
 
+- **Raise `max_new_tokens=256` truncation cap to `512`**: All `9` invalid-JSON outputs in `main_filtered_s42` were valid JSON prefixes cut off at `256` tokens on dense multi-entity lists (`0` repetition loops); a `512`-token cap would recover at most the entities in those `9` truncated rows (`109` gold entities).
 - **Multi-seed runs**: Re-run `main_filtered` across 3+ seeds (`42, 43, 44`) to measure seed-to-seed variance directly and determine whether the `+0.0126` filtering gain holds across seeds.
-- **Raise `max_new_tokens` to 512**: All 9 invalid-JSON outputs in `main_filtered_s42` were valid JSON prefixes truncated at `max_new_tokens=256` on dense list sentences.
 - **Filter false-negative `all-O` training rows**: Weak-supervision agreement using an Indic encoder (`MuRIL` / `IndicBERT`) to drop or relabel `all-O` rows that miss obvious proper nouns.
 - **Scale `N` & cross-lingual checks**: Train on `100k–200k` filtered rows for 2–3 epochs on an A10G/A100 (`bf16`), and evaluate on another `naamapadam` language config plus CoNLL-2003.
 
 ## 5. Error Analysis
 
-Exported all **515** mistake rows (out of 867 test rows; **352** exact row matches) to [errors.csv](results/errors.csv) and audited **60** random mistakes in [error_analysis.md](data_reports/error_analysis.md):
-- **Invalid-JSON breakdown (`9` rows)**: `max_new_tokens_truncation`=9 (0 repetition loops; 0 malformed syntax errors before cutoff).
+Exported all **515** mistake rows (out of 867 test rows; **352** exact row matches) to [errors.csv](results/errors.csv) and audited **60** random mistakes in [error_analysis_labels.csv](results/error_analysis_labels.csv) and [error_analysis.md](data_reports/error_analysis.md) *(categorisation and one-line reasons written by the coding agent and not independently verified)*.
+- **Reconciled entity-level error accounting**: Scorer totals `FP = 729`, `FN = 580` (`FP + FN = 1309`). Pairing `306` 1-to-1 boundary/type errors once yields **`1,003`** total entity-level errors (`FP: 306 + 423 = 729`; `FN: 306 + 274 = 580`).
+- **Invalid-JSON breakdown (`9` rows)**: `max_new_tokens_truncation`=9 (`0` repetition loops; `0` non-truncation syntax errors).
 
-| Mistake Kind | Test Rows | Sampled (N=60) | Suggested Fix |
+| Entity-Level Error Category | Count | Share | Suggested Fix |
 |---|---:|---:|---|
-| `spurious_hallucination_fp` | 325 | 39 | Add post-generation substring verification against the input sentence and include clean negative (all-O) examples without generic noun/title over-tagging. |
-| `missed_entity_fn` | 177 | 15 | Filter or relabel false-negative all-O training rows (where alignment dropped proper nouns) and increase coverage of rare/transliterated entities. |
-| `boundary_mismatch` | 172 | 18 | Standardize title/honourific (e.g., श्री, डा, मुख्यमंत्री) and trailing modifier/postposition span conventions in training targets. |
-| `entity_type_confusion` | 42 | 4 | Oversample or re-weight disambiguation examples (e.g., ORG vs LOC for institutions/ministries, PER vs ORG/LOC for festivals/languages) and tighten type-noise filtering. |
-| `invalid_json_or_schema` | 9 | 1 | Increase max_new_tokens from 256 to 512 on long multi-entity sentences (all 9 invalid outputs hit the 256-token cap mid-JSON; 0 repetition loops). |
-| `duplicate_overgeneration_fp` | 2 | 0 | Deduplicate identical repeated spans in post-processing or apply mild repetition penalty. |
+| `extra_entity_in_sentence` | 376 | 37.5% | Include clean negative (all-O) examples and penalize generic nouns/titles/festivals tagged as entities. |
+| `boundary_mismatch` | 243 | 24.2% | Standardize title/honourific (e.g., श्री, डा, मुख्यमंत्री) and trailing modifier/postposition span conventions in training targets. |
+| `missed_entity_fn_valid_json` | 165 | 16.5% | Filter or relabel false-negative all-O training rows (where alignment dropped proper nouns) and expand rare/transliterated entity coverage. |
+| `missed_entity_fn_truncated_json` | 109 | 10.9% | Increase max_new_tokens from 256 to 512 on long multi-entity sentences (all 9 invalid-JSON rows hit the 256-token cap mid-JSON; 0 repetition loops). |
+| `boundary_and_type_mismatch` | 61 | 6.1% | Jointly enforce span-boundary conventions and entity-type disambiguation on multi-word organisation/location phrases. |
+| `entity_type_confusion` | 48 | 4.8% | Oversample or re-weight disambiguation examples (e.g., ORG vs LOC for institutions/ministries, PER vs ORG/LOC for festivals/languages) and tighten type-noise filtering. |
+| `true_hallucination_not_in_sentence` | 1 | 0.1% | Verify generated spans against input sentence substrings (or constrain decoding to sentence tokens) to eliminate ungrounded spans. |
+| **Total reconciled entity-level errors** | **1003** | **100.0%** | |
 
 ## 6. Reproduce Test Scores from the Published Adapter
 

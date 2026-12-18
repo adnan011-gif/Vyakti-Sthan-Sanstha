@@ -4,32 +4,42 @@
   "total_test_rows": 867,
   "total_mistake_rows": 515,
   "exact_match_rows": 352,
-  "all_mistakes_kind_counts": {
-    "spurious_hallucination_fp": 325,
-    "missed_entity_fn": 177,
-    "boundary_mismatch": 172,
-    "entity_type_confusion": 42,
-    "invalid_json_or_schema": 9,
-    "duplicate_overgeneration_fp": 2
+  "reconciliation": {
+    "unit": "entity-level error events (1-to-1 paired FP+FN errors counted once)",
+    "scorer_tp": 1349,
+    "scorer_fp": 729,
+    "scorer_fn": 580,
+    "scorer_raw_fp_plus_fn": 1309,
+    "paired_1to1_errors": 306,
+    "unpaired_fp_errors": 423,
+    "unpaired_fn_errors": 274,
+    "total_reconciled_entity_errors": 1003,
+    "check_fp": "306 + 423 = 729",
+    "check_fn": "306 + 274 = 580",
+    "check_total": "729 + 580 - 306 = 1003"
+  },
+  "entity_error_category_counts": {
+    "extra_entity_in_sentence": 376,
+    "boundary_mismatch": 243,
+    "missed_entity_fn_valid_json": 165,
+    "missed_entity_fn_truncated_json": 109,
+    "boundary_and_type_mismatch": 61,
+    "entity_type_confusion": 48,
+    "true_hallucination_not_in_sentence": 1
   },
   "invalid_json_subkinds": {
     "max_new_tokens_truncation": 9
   },
   "sampled_mistake_rows_count": 60,
-  "sampled_kind_counts": {
-    "spurious_hallucination_fp": 39,
-    "boundary_mismatch": 18,
-    "missed_entity_fn": 15,
-    "entity_type_confusion": 4,
-    "invalid_json_or_schema": 1
-  },
   "fix_recommendations": {
-    "invalid_json_or_schema": "Increase max_new_tokens from 256 to 512 on long multi-entity sentences (all 9 invalid outputs hit the 256-token cap mid-JSON; 0 repetition loops).",
     "entity_type_confusion": "Oversample or re-weight disambiguation examples (e.g., ORG vs LOC for institutions/ministries, PER vs ORG/LOC for festivals/languages) and tighten type-noise filtering.",
     "boundary_mismatch": "Standardize title/honourific (e.g., श्री, डा, मुख्यमंत्री) and trailing modifier/postposition span conventions in training targets.",
-    "missed_entity_fn": "Filter or relabel false-negative all-O training rows (where alignment dropped proper nouns) and increase coverage of rare/transliterated entities.",
-    "spurious_hallucination_fp": "Add post-generation substring verification against the input sentence and include clean negative (all-O) examples without generic noun/title over-tagging.",
-    "duplicate_overgeneration_fp": "Deduplicate identical repeated spans in post-processing or apply mild repetition penalty."
+    "boundary_and_type_mismatch": "Jointly enforce span-boundary conventions and entity-type disambiguation on multi-word organisation/location phrases.",
+    "true_hallucination_not_in_sentence": "Verify generated spans against input sentence substrings (or constrain decoding to sentence tokens) to eliminate ungrounded spans.",
+    "extra_entity_in_sentence": "Include clean negative (all-O) examples and penalize generic nouns/titles/festivals tagged as entities.",
+    "duplicate_overgeneration_fp": "Deduplicate identical repeated spans in post-processing or apply mild repetition penalty.",
+    "missed_entity_fn_valid_json": "Filter or relabel false-negative all-O training rows (where alignment dropped proper nouns) and expand rare/transliterated entity coverage.",
+    "missed_entity_fn_truncated_json": "Increase max_new_tokens from 256 to 512 on long multi-entity sentences (all 9 invalid-JSON rows hit the 256-token cap mid-JSON; 0 repetition loops)."
   },
   "sampled_mistakes": [
     {
@@ -148,20 +158,19 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"पुड्डुचेरी\", \"type\": \"LOC\"}, {\"text\": \"तमिलनाडु\", \"type\": \"LOC\"}, {\"text\": \"गुजरात\", \"type\": \"LOC\"}, {\"text\": \"आंध्र प्रदेश\", \"type\": \"LOC\"}, {\"text\": \"पुड्डुचेरी\", \"type\": \"LOC\"}, {\"text\": \"श्रीकाकुलम\", \"type\": \"LOC\"}, {\"text\": \"चंडीगढ़\", \"type\": \"LOC\"}, {\"text\": \"हिसार\", \"type\": \"LOC\"}, {\"text\": \"कराईकल\", \"type\": \"LOC\"}, {\"text\": \"लातूर\", \"type\": \"LOC\"}, {\"text\": \"नेल्लोर\", \"type\": \"LOC\"}, {\"text\": \"दक्षिण गोवा\", \"type\": \"LOC\"}, {\"text\": \"वड़ोदरा\", \"type\": \"LOC\"}]}",
-      "mistake_kinds": [
-        "missed_entity_fn"
-      ],
+      "fp": 0,
+      "fn": 1,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [
+      "error_events": [
         {
-          "text": "राष्ट्रीय स्वच्छ विद्यालय",
-          "type": "ORG"
+          "category": "missed_entity_fn_valid_json",
+          "gold": "राष्ट्रीय स्वच्छ विद्यालय",
+          "gold_type": "ORG"
         }
       ],
-      "fp": [],
-      "dup_fp": []
+      "categories_unique": [
+        "missed_entity_fn_valid_json"
+      ]
     },
     {
       "test_idx": 41,
@@ -226,72 +235,84 @@
       ],
       "pred_entities": [],
       "raw_pred": "{\"entities\": [{\"text\": \"अशोक लीलैंड\", \"type\": \"ORG\"}, {\"text\": \"भारत इलेक्ट्रोनिक्स लिमिटेड\", \"type\": \"ORG\"}, {\"text\": \"हिन्दुस्तान एयरोनोटिक्स लिमिटेड\", \"type\": \"ORG\"}, {\"text\": \"एल एंड टी डिफेंस\", \"type\": \"ORG\"}, {\"text\": \"महिन्द्रा डिफेंस सिस्टम लिमिटेड\", \"type\": \"ORG\"}, {\"text\": \"एमकेयू लिमिटेड\", \"type\": \"ORG\"}, {\"text\": \"ओएफबी\", \"type\": \"ORG\"}, {\"text\": \"एसएसएस स्प्रिंग्स\", \"type\": \"ORG\"}, {\"text\": \"टॉक प्रो रेडि�",
-      "mistake_kinds": [
-        "invalid_json_or_schema"
-      ],
+      "fp": 0,
+      "fn": 14,
       "invalid_subkind": "max_new_tokens_truncation",
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [
+      "error_events": [
         {
-          "text": "भारतीय रक्षा कंपनियों",
-          "type": "ORG"
+          "category": "missed_entity_fn_truncated_json",
+          "gold": "भारतीय रक्षा कंपनियों",
+          "gold_type": "ORG"
         },
         {
-          "text": "अशोक लीलैंड",
-          "type": "ORG"
+          "category": "missed_entity_fn_truncated_json",
+          "gold": "अशोक लीलैंड",
+          "gold_type": "ORG"
         },
         {
-          "text": "बीईएमएल",
-          "type": "ORG"
+          "category": "missed_entity_fn_truncated_json",
+          "gold": "बीईएमएल",
+          "gold_type": "ORG"
         },
         {
-          "text": "भारत इलेक्ट्रोनिक्स लिमिटेड",
-          "type": "ORG"
+          "category": "missed_entity_fn_truncated_json",
+          "gold": "भारत इलेक्ट्रोनिक्स लिमिटेड",
+          "gold_type": "ORG"
         },
         {
-          "text": "हिन्दुस्तान एयरोनोटिक्स लिमिटेड",
-          "type": "ORG"
+          "category": "missed_entity_fn_truncated_json",
+          "gold": "हिन्दुस्तान एयरोनोटिक्स लिमिटेड",
+          "gold_type": "ORG"
         },
         {
-          "text": "एल एंड टी डिफेंस",
-          "type": "ORG"
+          "category": "missed_entity_fn_truncated_json",
+          "gold": "एल एंड टी डिफेंस",
+          "gold_type": "ORG"
         },
         {
-          "text": "महिन्द्रा डिफेंस सिस्टम लिमिटेड",
-          "type": "ORG"
+          "category": "missed_entity_fn_truncated_json",
+          "gold": "महिन्द्रा डिफेंस सिस्टम लिमिटेड",
+          "gold_type": "ORG"
         },
         {
-          "text": "एमकेयू लिमिटेड",
-          "type": "ORG"
+          "category": "missed_entity_fn_truncated_json",
+          "gold": "एमकेयू लिमिटेड",
+          "gold_type": "ORG"
         },
         {
-          "text": "ओएफबी",
-          "type": "ORG"
+          "category": "missed_entity_fn_truncated_json",
+          "gold": "ओएफबी",
+          "gold_type": "ORG"
         },
         {
-          "text": "एसएसएस स्प्रिंग्स",
-          "type": "ORG"
+          "category": "missed_entity_fn_truncated_json",
+          "gold": "एसएसएस स्प्रिंग्स",
+          "gold_type": "ORG"
         },
         {
-          "text": "टॉक प्रो रेडियोज़",
-          "type": "ORG"
+          "category": "missed_entity_fn_truncated_json",
+          "gold": "टॉक प्रो रेडियोज़",
+          "gold_type": "ORG"
         },
         {
-          "text": "टाटा एडवांस सिस्टम लिमिटेड",
-          "type": "ORG"
+          "category": "missed_entity_fn_truncated_json",
+          "gold": "टाटा एडवांस सिस्टम लिमिटेड",
+          "gold_type": "ORG"
         },
         {
-          "text": "यमन टेक्नोलॉजिज़ प्राइवेट लिमिटेड",
-          "type": "ORG"
+          "category": "missed_entity_fn_truncated_json",
+          "gold": "यमन टेक्नोलॉजिज़ प्राइवेट लिमिटेड",
+          "gold_type": "ORG"
         },
         {
-          "text": "भारत",
-          "type": "LOC"
+          "category": "missed_entity_fn_truncated_json",
+          "gold": "भारत",
+          "gold_type": "LOC"
         }
       ],
-      "fp": [],
-      "dup_fp": []
+      "categories_unique": [
+        "missed_entity_fn_truncated_json"
+      ]
     },
     {
       "test_idx": 47,
@@ -377,38 +398,42 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"मोदी\", \"type\": \"PER\"}, {\"text\": \"जम्मू\", \"type\": \"LOC\"}, {\"text\": \"एम्स\", \"type\": \"ORG\"}, {\"text\": \"आईआईएम\", \"type\": \"ORG\"}, {\"text\": \"आईआईटी\", \"type\": \"ORG\"}, {\"text\": \"जम्मू - अखनूर रोड\", \"type\": \"LOC\"}, {\"text\": \"शाहपुरकंडी रोड\", \"type\": \"LOC\"}, {\"text\": \"सुंदरबनी कॉलेज\", \"type\": \"ORG\"}, {\"text\": \"आईआईएमसी\", \"type\": \"ORG\"}]}",
-      "mistake_kinds": [
-        "boundary_mismatch",
-        "missed_entity_fn",
-        "spurious_hallucination_fp"
-      ],
+      "fp": 3,
+      "fn": 4,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [
+      "error_events": [
         {
-          "gold": "जम्मू",
+          "category": "boundary_mismatch",
           "pred": "जम्मू - अखनूर रोड",
-          "type": "LOC"
+          "pred_type": "LOC",
+          "gold": "जम्मू",
+          "gold_type": "LOC"
         },
         {
-          "gold": "शाहपुरकंडी",
+          "category": "boundary_mismatch",
           "pred": "शाहपुरकंडी रोड",
-          "type": "LOC"
-        }
-      ],
-      "fn": [
+          "pred_type": "LOC",
+          "gold": "शाहपुरकंडी",
+          "gold_type": "LOC"
+        },
         {
-          "text": "सुंदरबनी",
-          "type": "LOC"
-        }
-      ],
-      "fp": [
+          "category": "boundary_and_type_mismatch",
+          "pred": "सुंदरबनी कॉलेज",
+          "pred_type": "ORG",
+          "gold": "सुंदरबनी",
+          "gold_type": "LOC"
+        },
         {
-          "text": "सुंदरबनी कॉलेज",
-          "type": "ORG"
+          "category": "missed_entity_fn_valid_json",
+          "gold": "अखनूर",
+          "gold_type": "LOC"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "boundary_and_type_mismatch",
+        "boundary_mismatch",
+        "missed_entity_fn_valid_json"
+      ]
     },
     {
       "test_idx": 50,
@@ -438,20 +463,19 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"ब्रह्मा\", \"type\": \"PER\"}, {\"text\": \"कुरुक्षेत्र\", \"type\": \"LOC\"}, {\"text\": \"ब्रह्माण्ड\", \"type\": \"LOC\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 1,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "ब्रह्माण्ड",
-          "type": "LOC"
+          "category": "extra_entity_in_sentence",
+          "pred": "ब्रह्माण्ड",
+          "pred_type": "LOC"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 53,
@@ -485,21 +509,21 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"गांधी\", \"type\": \"PER\"}, {\"text\": \"प्रदेश\", \"type\": \"LOC\"}, {\"text\": \"प्रियंका वाड्रा गांधी\", \"type\": \"PER\"}]}",
-      "mistake_kinds": [
-        "boundary_mismatch"
-      ],
+      "fp": 1,
+      "fn": 1,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [
+      "error_events": [
         {
-          "gold": "उत्तर प्रदेश",
+          "category": "boundary_mismatch",
           "pred": "प्रदेश",
-          "type": "LOC"
+          "pred_type": "LOC",
+          "gold": "उत्तर प्रदेश",
+          "gold_type": "LOC"
         }
       ],
-      "fn": [],
-      "fp": [],
-      "dup_fp": []
+      "categories_unique": [
+        "boundary_mismatch"
+      ]
     },
     {
       "test_idx": 87,
@@ -521,20 +545,19 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"शिव\", \"type\": \"PER\"}, {\"text\": \"सावन\", \"type\": \"PER\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 1,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "सावन",
-          "type": "PER"
+          "category": "extra_entity_in_sentence",
+          "pred": "सावन",
+          "pred_type": "PER"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 91,
@@ -556,20 +579,19 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"बाल\", \"type\": \"PER\"}, {\"text\": \"फ्रेडरिक वूड जोन्स\", \"type\": \"PER\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 1,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "बाल",
-          "type": "PER"
+          "category": "extra_entity_in_sentence",
+          "pred": "बाल",
+          "pred_type": "PER"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 152,
@@ -591,20 +613,19 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"राष्ट्रीय खेल विश्वविद्यालय\", \"type\": \"ORG\"}, {\"text\": \"आंगनवाड़ी\", \"type\": \"LOC\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 1,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "आंगनवाड़ी",
-          "type": "LOC"
+          "category": "extra_entity_in_sentence",
+          "pred": "आंगनवाड़ी",
+          "pred_type": "LOC"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 154,
@@ -630,33 +651,33 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"एसपी\", \"type\": \"ORG\"}, {\"text\": \"देवरिया श्रीपति मिश्रा\", \"type\": \"PER\"}]}",
-      "mistake_kinds": [
-        "boundary_mismatch",
-        "missed_entity_fn",
-        "spurious_hallucination_fp"
-      ],
+      "fp": 2,
+      "fn": 2,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [
+      "error_events": [
         {
-          "gold": "श्रीपति मिश्रा",
+          "category": "boundary_mismatch",
           "pred": "देवरिया श्रीपति मिश्रा",
-          "type": "PER"
-        }
-      ],
-      "fn": [
+          "pred_type": "PER",
+          "gold": "श्रीपति मिश्रा",
+          "gold_type": "PER"
+        },
         {
-          "text": "देवरिया",
-          "type": "LOC"
-        }
-      ],
-      "fp": [
+          "category": "extra_entity_in_sentence",
+          "pred": "एसपी",
+          "pred_type": "ORG"
+        },
         {
-          "text": "एसपी",
-          "type": "ORG"
+          "category": "missed_entity_fn_valid_json",
+          "gold": "देवरिया",
+          "gold_type": "LOC"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "boundary_mismatch",
+        "extra_entity_in_sentence",
+        "missed_entity_fn_valid_json"
+      ]
     },
     {
       "test_idx": 167,
@@ -678,20 +699,19 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"तरावड़ी\", \"type\": \"LOC\"}, {\"text\": \"निस\", \"type\": \"LOC\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 1,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "निस",
-          "type": "LOC"
+          "category": "extra_entity_in_sentence",
+          "pred": "निस",
+          "pred_type": "LOC"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 168,
@@ -785,20 +805,19 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"सीआईआई\", \"type\": \"ORG\"}, {\"text\": \"फिक्की\", \"type\": \"ORG\"}, {\"text\": \"एसोचैम\", \"type\": \"ORG\"}, {\"text\": \"पीएचडीसीसीआई\", \"type\": \"ORG\"}, {\"text\": \"एआईएफपीए\", \"type\": \"ORG\"}, {\"text\": \"आईसीसी\", \"type\": \"ORG\"}, {\"text\": \"एफआईएनईआर\", \"type\": \"ORG\"}, {\"text\": \"डीआईसीसीआई\", \"type\": \"ORG\"}, {\"text\": \"टास्क फोर्स\", \"type\": \"ORG\"}, {\"text\": \"खाद्य प्रसंस्करण मंत्रालय\", \"type\": \"ORG\"}, {\"text\": \"इन्वेस्ट इंडिया\", \"type\": \"ORG\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 1,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "टास्क फोर्स",
-          "type": "ORG"
+          "category": "extra_entity_in_sentence",
+          "pred": "टास्क फोर्स",
+          "pred_type": "ORG"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 184,
@@ -840,21 +859,21 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"एनडीआरएफ\", \"type\": \"ORG\"}, {\"text\": \"एसडीआरएफ\", \"type\": \"ORG\"}, {\"text\": \"श्रीकाकुलम\", \"type\": \"LOC\"}, {\"text\": \"पड़ोसी विजयनगरम\", \"type\": \"LOC\"}]}",
-      "mistake_kinds": [
-        "boundary_mismatch"
-      ],
+      "fp": 1,
+      "fn": 1,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [
+      "error_events": [
         {
-          "gold": "विजयनगरम",
+          "category": "boundary_mismatch",
           "pred": "पड़ोसी विजयनगरम",
-          "type": "LOC"
+          "pred_type": "LOC",
+          "gold": "विजयनगरम",
+          "gold_type": "LOC"
         }
       ],
-      "fn": [],
-      "fp": [],
-      "dup_fp": []
+      "categories_unique": [
+        "boundary_mismatch"
+      ]
     },
     {
       "test_idx": 193,
@@ -871,24 +890,24 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"इनडोर\", \"type\": \"PER\"}, {\"text\": \"विश्व सीरीज\", \"type\": \"ORG\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 2,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "इनडोर",
-          "type": "PER"
+          "category": "extra_entity_in_sentence",
+          "pred": "इनडोर",
+          "pred_type": "PER"
         },
         {
-          "text": "विश्व सीरीज",
-          "type": "ORG"
+          "category": "extra_entity_in_sentence",
+          "pred": "विश्व सीरीज",
+          "pred_type": "ORG"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 194,
@@ -918,20 +937,19 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"एएनआई\", \"type\": \"ORG\"}, {\"text\": \"येचुरी\", \"type\": \"PER\"}]}",
-      "mistake_kinds": [
-        "missed_entity_fn"
-      ],
+      "fp": 0,
+      "fn": 1,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [
+      "error_events": [
         {
-          "text": "संघ",
-          "type": "ORG"
+          "category": "missed_entity_fn_valid_json",
+          "gold": "संघ",
+          "gold_type": "ORG"
         }
       ],
-      "fp": [],
-      "dup_fp": []
+      "categories_unique": [
+        "missed_entity_fn_valid_json"
+      ]
     },
     {
       "test_idx": 202,
@@ -944,20 +962,19 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"गोरी\", \"type\": \"PER\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 1,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "गोरी",
-          "type": "PER"
+          "category": "extra_entity_in_sentence",
+          "pred": "गोरी",
+          "pred_type": "PER"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 208,
@@ -983,21 +1000,21 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"शिल्पा शेट्टी\", \"type\": \"PER\"}, {\"text\": \"हज़्बंड राज कुंद्रा\", \"type\": \"PER\"}]}",
-      "mistake_kinds": [
-        "boundary_mismatch"
-      ],
+      "fp": 1,
+      "fn": 1,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [
+      "error_events": [
         {
-          "gold": "राज कुंद्रा",
+          "category": "boundary_mismatch",
           "pred": "हज़्बंड राज कुंद्रा",
-          "type": "PER"
+          "pred_type": "PER",
+          "gold": "राज कुंद्रा",
+          "gold_type": "PER"
         }
       ],
-      "fn": [],
-      "fp": [],
-      "dup_fp": []
+      "categories_unique": [
+        "boundary_mismatch"
+      ]
     },
     {
       "test_idx": 211,
@@ -1019,30 +1036,27 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"दिल्ली\", \"type\": \"LOC\"}, {\"text\": \"करोड़पति\", \"type\": \"PER\"}]}",
-      "mistake_kinds": [
-        "missed_entity_fn",
-        "spurious_hallucination_fp"
-      ],
+      "fp": 2,
+      "fn": 1,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [
+      "error_events": [
         {
-          "text": "दिल्ली विधानसभा",
-          "type": "ORG"
-        }
-      ],
-      "fp": [
-        {
-          "text": "दिल्ली",
-          "type": "LOC"
+          "category": "boundary_and_type_mismatch",
+          "pred": "दिल्ली",
+          "pred_type": "LOC",
+          "gold": "दिल्ली विधानसभा",
+          "gold_type": "ORG"
         },
         {
-          "text": "करोड़पति",
-          "type": "PER"
+          "category": "extra_entity_in_sentence",
+          "pred": "करोड़पति",
+          "pred_type": "PER"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "boundary_and_type_mismatch",
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 229,
@@ -1068,21 +1082,21 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"श्रीकांत\", \"type\": \"PER\"}, {\"text\": \"हार्वर्ड बिजनेस स्कूल\", \"type\": \"ORG\"}]}",
-      "mistake_kinds": [
-        "boundary_mismatch"
-      ],
+      "fp": 1,
+      "fn": 1,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [
+      "error_events": [
         {
-          "gold": "श्रीकांत दातार",
+          "category": "boundary_mismatch",
           "pred": "श्रीकांत",
-          "type": "PER"
+          "pred_type": "PER",
+          "gold": "श्रीकांत दातार",
+          "gold_type": "PER"
         }
       ],
-      "fn": [],
-      "fp": [],
-      "dup_fp": []
+      "categories_unique": [
+        "boundary_mismatch"
+      ]
     },
     {
       "test_idx": 250,
@@ -1099,24 +1113,24 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"स्थानीय\", \"type\": \"ORG\"}, {\"text\": \"जिला प्रशासन\", \"type\": \"ORG\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 2,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "स्थानीय",
-          "type": "ORG"
+          "category": "extra_entity_in_sentence",
+          "pred": "स्थानीय",
+          "pred_type": "ORG"
         },
         {
-          "text": "जिला प्रशासन",
-          "type": "ORG"
+          "category": "extra_entity_in_sentence",
+          "pred": "जिला प्रशासन",
+          "pred_type": "ORG"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 277,
@@ -1158,21 +1172,21 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"डुप्री\", \"type\": \"LOC\"}, {\"text\": \"अमेरिका\", \"type\": \"LOC\"}, {\"text\": \"दक्षिण डकोटा\", \"type\": \"LOC\"}, {\"text\": \"ज़ीबैक\", \"type\": \"LOC\"}]}",
-      "mistake_kinds": [
-        "boundary_mismatch"
-      ],
+      "fp": 1,
+      "fn": 1,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [
+      "error_events": [
         {
-          "gold": "संयुक्त राज्य अमेरिका",
+          "category": "boundary_mismatch",
           "pred": "अमेरिका",
-          "type": "LOC"
+          "pred_type": "LOC",
+          "gold": "संयुक्त राज्य अमेरिका",
+          "gold_type": "LOC"
         }
       ],
-      "fn": [],
-      "fp": [],
-      "dup_fp": []
+      "categories_unique": [
+        "boundary_mismatch"
+      ]
     },
     {
       "test_idx": 307,
@@ -1198,26 +1212,25 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"आइपीएल\", \"type\": \"ORG\"}, {\"text\": \"बॉडी\", \"type\": \"PER\"}]}",
-      "mistake_kinds": [
-        "missed_entity_fn",
-        "spurious_hallucination_fp"
-      ],
+      "fp": 1,
+      "fn": 1,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [
+      "error_events": [
         {
-          "text": "गवर्निंग काउंसिल",
-          "type": "ORG"
+          "category": "extra_entity_in_sentence",
+          "pred": "बॉडी",
+          "pred_type": "PER"
+        },
+        {
+          "category": "missed_entity_fn_valid_json",
+          "gold": "गवर्निंग काउंसिल",
+          "gold_type": "ORG"
         }
       ],
-      "fp": [
-        {
-          "text": "बॉडी",
-          "type": "PER"
-        }
-      ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence",
+        "missed_entity_fn_valid_json"
+      ]
     },
     {
       "test_idx": 313,
@@ -1259,32 +1272,35 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"भाजपा\", \"type\": \"ORG\"}, {\"text\": \"जद\", \"type\": \"ORG\"}, {\"text\": \"यू\", \"type\": \"ORG\"}, {\"text\": \"लोजपा\", \"type\": \"ORG\"}]}",
-      "mistake_kinds": [
-        "boundary_mismatch",
-        "missed_entity_fn"
-      ],
+      "fp": 2,
+      "fn": 2,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [
+      "error_events": [
         {
-          "gold": "जद ( यू )",
+          "category": "boundary_mismatch",
           "pred": "जद",
-          "type": "ORG"
+          "pred_type": "ORG",
+          "gold": "जद ( यू )",
+          "gold_type": "ORG"
         },
         {
-          "gold": "जद ( यू )",
+          "category": "boundary_mismatch",
           "pred": "यू",
-          "type": "ORG"
-        }
-      ],
-      "fn": [
+          "pred_type": "ORG",
+          "gold": "जद ( यू )",
+          "gold_type": "ORG",
+          "unpaired_overlap_with_matched_gold": true
+        },
         {
-          "text": "राजग",
-          "type": "ORG"
+          "category": "missed_entity_fn_valid_json",
+          "gold": "राजग",
+          "gold_type": "ORG"
         }
       ],
-      "fp": [],
-      "dup_fp": []
+      "categories_unique": [
+        "boundary_mismatch",
+        "missed_entity_fn_valid_json"
+      ]
     },
     {
       "test_idx": 319,
@@ -1306,20 +1322,19 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"अंबाला\", \"type\": \"LOC\"}, {\"text\": \"निस\", \"type\": \"LOC\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 1,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "निस",
-          "type": "LOC"
+          "category": "extra_entity_in_sentence",
+          "pred": "निस",
+          "pred_type": "LOC"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 321,
@@ -1353,21 +1368,21 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"तेलंगानाः\", \"type\": \"LOC\"}, {\"text\": \"असदुद्दीन ओवैसी\", \"type\": \"PER\"}, {\"text\": \"मुतंगी मस्जिद\", \"type\": \"LOC\"}]}",
-      "mistake_kinds": [
-        "entity_type_confusion"
-      ],
+      "fp": 1,
+      "fn": 1,
       "invalid_subkind": null,
-      "wrong_type": [
+      "error_events": [
         {
-          "text": "मुतंगी मस्जिद",
-          "gold_type": "ORG",
-          "pred_type": "LOC"
+          "category": "entity_type_confusion",
+          "pred": "मुतंगी मस्जिद",
+          "pred_type": "LOC",
+          "gold": "मुतंगी मस्जिद",
+          "gold_type": "ORG"
         }
       ],
-      "boundary": [],
-      "fn": [],
-      "fp": [],
-      "dup_fp": []
+      "categories_unique": [
+        "entity_type_confusion"
+      ]
     },
     {
       "test_idx": 335,
@@ -1397,20 +1412,19 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"मूसा\", \"type\": \"PER\"}, {\"text\": \"वॉट्सएप ग्रुप\", \"type\": \"ORG\"}, {\"text\": \"टेलिग्राम\", \"type\": \"ORG\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 1,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "वॉट्सएप ग्रुप",
-          "type": "ORG"
+          "category": "extra_entity_in_sentence",
+          "pred": "वॉट्सएप ग्रुप",
+          "pred_type": "ORG"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 376,
@@ -1432,27 +1446,27 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"अम्बाला\", \"type\": \"LOC\"}, {\"text\": \"हप्र\", \"type\": \"LOC\"}]}",
-      "mistake_kinds": [
-        "entity_type_confusion",
-        "spurious_hallucination_fp"
-      ],
+      "fp": 2,
+      "fn": 1,
       "invalid_subkind": null,
-      "wrong_type": [
+      "error_events": [
         {
-          "text": "अम्बाला",
-          "gold_type": "ORG",
+          "category": "entity_type_confusion",
+          "pred": "अम्बाला",
+          "pred_type": "LOC",
+          "gold": "अम्बाला",
+          "gold_type": "ORG"
+        },
+        {
+          "category": "extra_entity_in_sentence",
+          "pred": "हप्र",
           "pred_type": "LOC"
         }
       ],
-      "boundary": [],
-      "fn": [],
-      "fp": [
-        {
-          "text": "हप्र",
-          "type": "LOC"
-        }
-      ],
-      "dup_fp": []
+      "categories_unique": [
+        "entity_type_confusion",
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 386,
@@ -1470,21 +1484,21 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"बैंग्टा\", \"type\": \"PER\"}]}",
-      "mistake_kinds": [
-        "boundary_mismatch"
-      ],
+      "fp": 1,
+      "fn": 1,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [
+      "error_events": [
         {
-          "gold": "मम्मा बैंग्टा",
+          "category": "boundary_mismatch",
           "pred": "बैंग्टा",
-          "type": "PER"
+          "pred_type": "PER",
+          "gold": "मम्मा बैंग्टा",
+          "gold_type": "PER"
         }
       ],
-      "fn": [],
-      "fp": [],
-      "dup_fp": []
+      "categories_unique": [
+        "boundary_mismatch"
+      ]
     },
     {
       "test_idx": 410,
@@ -1501,24 +1515,24 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"हिंदू\", \"type\": \"LOC\"}, {\"text\": \"हिंदू\", \"type\": \"LOC\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 2,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "हिंदू",
-          "type": "LOC"
+          "category": "extra_entity_in_sentence",
+          "pred": "हिंदू",
+          "pred_type": "LOC"
         },
         {
-          "text": "हिंदू",
-          "type": "LOC"
+          "category": "extra_entity_in_sentence",
+          "pred": "हिंदू",
+          "pred_type": "LOC"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 426,
@@ -1536,26 +1550,21 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"श्री मदन लाल खुराना\", \"type\": \"PER\"}]}",
-      "mistake_kinds": [
-        "missed_entity_fn",
-        "spurious_hallucination_fp"
-      ],
+      "fp": 1,
+      "fn": 1,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [
+      "error_events": [
         {
-          "text": "मदन लाल खुराना जी",
-          "type": "PER"
+          "category": "boundary_mismatch",
+          "pred": "श्री मदन लाल खुराना",
+          "pred_type": "PER",
+          "gold": "मदन लाल खुराना जी",
+          "gold_type": "PER"
         }
       ],
-      "fp": [
-        {
-          "text": "श्री मदन लाल खुराना",
-          "type": "PER"
-        }
-      ],
-      "dup_fp": []
+      "categories_unique": [
+        "boundary_mismatch"
+      ]
     },
     {
       "test_idx": 435,
@@ -1572,24 +1581,24 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"मणिकर्णिकाः\", \"type\": \"LOC\"}, {\"text\": \"द क्वीन ऑफ झांसी\", \"type\": \"LOC\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 2,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "मणिकर्णिकाः",
-          "type": "LOC"
+          "category": "extra_entity_in_sentence",
+          "pred": "मणिकर्णिकाः",
+          "pred_type": "LOC"
         },
         {
-          "text": "द क्वीन ऑफ झांसी",
-          "type": "LOC"
+          "category": "extra_entity_in_sentence",
+          "pred": "द क्वीन ऑफ झांसी",
+          "pred_type": "LOC"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 440,
@@ -1615,21 +1624,21 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"आयरलैंड\", \"type\": \"LOC\"}, {\"text\": \"ब्रायन\", \"type\": \"PER\"}]}",
-      "mistake_kinds": [
-        "boundary_mismatch"
-      ],
+      "fp": 1,
+      "fn": 1,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [
+      "error_events": [
         {
-          "gold": "नियाल ओ ' ब्रायन",
+          "category": "boundary_mismatch",
           "pred": "ब्रायन",
-          "type": "PER"
+          "pred_type": "PER",
+          "gold": "नियाल ओ ' ब्रायन",
+          "gold_type": "PER"
         }
       ],
-      "fn": [],
-      "fp": [],
-      "dup_fp": []
+      "categories_unique": [
+        "boundary_mismatch"
+      ]
     },
     {
       "test_idx": 442,
@@ -1651,30 +1660,27 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"ब्रायन आयरलैंड\", \"type\": \"PER\"}]}",
-      "mistake_kinds": [
-        "missed_entity_fn",
-        "spurious_hallucination_fp"
-      ],
+      "fp": 1,
+      "fn": 2,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [
+      "error_events": [
         {
-          "text": "नियाल ओ ' ब्रायन",
-          "type": "PER"
+          "category": "boundary_mismatch",
+          "pred": "ब्रायन आयरलैंड",
+          "pred_type": "PER",
+          "gold": "नियाल ओ ' ब्रायन",
+          "gold_type": "PER"
         },
         {
-          "text": "आयरलैंड",
-          "type": "LOC"
+          "category": "missed_entity_fn_valid_json",
+          "gold": "आयरलैंड",
+          "gold_type": "LOC"
         }
       ],
-      "fp": [
-        {
-          "text": "ब्रायन आयरलैंड",
-          "type": "PER"
-        }
-      ],
-      "dup_fp": []
+      "categories_unique": [
+        "boundary_mismatch",
+        "missed_entity_fn_valid_json"
+      ]
     },
     {
       "test_idx": 446,
@@ -1708,21 +1714,21 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"बलदेव\", \"type\": \"PER\"}, {\"text\": \"सूबेदार मेजर ब्रह्मू\", \"type\": \"PER\"}, {\"text\": \"सीताराम भारद्वाज\", \"type\": \"PER\"}]}",
-      "mistake_kinds": [
-        "boundary_mismatch"
-      ],
+      "fp": 1,
+      "fn": 1,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [
+      "error_events": [
         {
-          "gold": "ब्रह्मू",
+          "category": "boundary_mismatch",
           "pred": "सूबेदार मेजर ब्रह्मू",
-          "type": "PER"
+          "pred_type": "PER",
+          "gold": "ब्रह्मू",
+          "gold_type": "PER"
         }
       ],
-      "fn": [],
-      "fp": [],
-      "dup_fp": []
+      "categories_unique": [
+        "boundary_mismatch"
+      ]
     },
     {
       "test_idx": 452,
@@ -1744,20 +1750,19 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"कन्वेनर\", \"type\": \"ORG\"}, {\"text\": \"नेशनल आरटीआई फोरम\", \"type\": \"ORG\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 1,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "कन्वेनर",
-          "type": "ORG"
+          "category": "extra_entity_in_sentence",
+          "pred": "कन्वेनर",
+          "pred_type": "ORG"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 458,
@@ -1782,32 +1787,34 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"कॉलेज कला\", \"type\": \"ORG\"}, {\"text\": \"विज्ञान\", \"type\": \"ORG\"}, {\"text\": \"बीए बीएससी बीकॉम\", \"type\": \"ORG\"}, {\"text\": \"बीबीओयू\", \"type\": \"ORG\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 4,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "कॉलेज कला",
-          "type": "ORG"
+          "category": "extra_entity_in_sentence",
+          "pred": "कॉलेज कला",
+          "pred_type": "ORG"
         },
         {
-          "text": "विज्ञान",
-          "type": "ORG"
+          "category": "extra_entity_in_sentence",
+          "pred": "विज्ञान",
+          "pred_type": "ORG"
         },
         {
-          "text": "बीए बीएससी बीकॉम",
-          "type": "ORG"
+          "category": "extra_entity_in_sentence",
+          "pred": "बीए बीएससी बीकॉम",
+          "pred_type": "ORG"
         },
         {
-          "text": "बीबीओयू",
-          "type": "ORG"
+          "category": "extra_entity_in_sentence",
+          "pred": "बीबीओयू",
+          "pred_type": "ORG"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 473,
@@ -1837,20 +1844,19 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"ट्रंप\", \"type\": \"PER\"}, {\"text\": \"धड़ हॉलीवुड\", \"type\": \"LOC\"}, {\"text\": \"सिलवेस्ट स्टैलॉन\", \"type\": \"PER\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 1,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "धड़ हॉलीवुड",
-          "type": "LOC"
+          "category": "extra_entity_in_sentence",
+          "pred": "धड़ हॉलीवुड",
+          "pred_type": "LOC"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 504,
@@ -1880,27 +1886,27 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"बायर्न\", \"type\": \"ORG\"}, {\"text\": \"फिलिप कोटिन्हो\", \"type\": \"PER\"}]}",
-      "mistake_kinds": [
-        "boundary_mismatch",
-        "missed_entity_fn"
-      ],
+      "fp": 1,
+      "fn": 2,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [
+      "error_events": [
         {
-          "gold": "बायर्न म्यूनिख",
+          "category": "boundary_mismatch",
           "pred": "बायर्न",
-          "type": "ORG"
-        }
-      ],
-      "fn": [
+          "pred_type": "ORG",
+          "gold": "बायर्न म्यूनिख",
+          "gold_type": "ORG"
+        },
         {
-          "text": "ब्राजील",
-          "type": "LOC"
+          "category": "missed_entity_fn_valid_json",
+          "gold": "ब्राजील",
+          "gold_type": "LOC"
         }
       ],
-      "fp": [],
-      "dup_fp": []
+      "categories_unique": [
+        "boundary_mismatch",
+        "missed_entity_fn_valid_json"
+      ]
     },
     {
       "test_idx": 508,
@@ -1922,20 +1928,19 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"बंद\", \"type\": \"LOC\"}, {\"text\": \"कार्डिफ स्टेडियम\", \"type\": \"LOC\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 1,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "बंद",
-          "type": "LOC"
+          "category": "extra_entity_in_sentence",
+          "pred": "बंद",
+          "pred_type": "LOC"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 511,
@@ -1953,21 +1958,21 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"प्राधिकारी\", \"type\": \"ORG\"}]}",
-      "mistake_kinds": [
-        "boundary_mismatch"
-      ],
+      "fp": 1,
+      "fn": 1,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [
+      "error_events": [
         {
-          "gold": "परीक्षा नियामक प्राधिकारी कार्यालय",
+          "category": "boundary_mismatch",
           "pred": "प्राधिकारी",
-          "type": "ORG"
+          "pred_type": "ORG",
+          "gold": "परीक्षा नियामक प्राधिकारी कार्यालय",
+          "gold_type": "ORG"
         }
       ],
-      "fn": [],
-      "fp": [],
-      "dup_fp": []
+      "categories_unique": [
+        "boundary_mismatch"
+      ]
     },
     {
       "test_idx": 517,
@@ -1984,24 +1989,24 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"जज़बा\", \"type\": \"PER\"}, {\"text\": \"ए\", \"type\": \"PER\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 2,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "जज़बा",
-          "type": "PER"
+          "category": "extra_entity_in_sentence",
+          "pred": "जज़बा",
+          "pred_type": "PER"
         },
         {
-          "text": "ए",
-          "type": "PER"
+          "category": "extra_entity_in_sentence",
+          "pred": "ए",
+          "pred_type": "PER"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 522,
@@ -2031,20 +2036,19 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"भारत मिशन\", \"type\": \"ORG\"}, {\"text\": \"नरेन्द्र मोदी\", \"type\": \"PER\"}, {\"text\": \"टाटा ट्रस्ट\", \"type\": \"ORG\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 1,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "भारत मिशन",
-          "type": "ORG"
+          "category": "extra_entity_in_sentence",
+          "pred": "भारत मिशन",
+          "pred_type": "ORG"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 536,
@@ -2066,26 +2070,29 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"भारतीय जनता पार्टी\", \"type\": \"ORG\"}, {\"text\": \"भाजपा\", \"type\": \"ORG\"}]}",
-      "mistake_kinds": [
-        "boundary_mismatch"
-      ],
+      "fp": 2,
+      "fn": 1,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [
+      "error_events": [
         {
-          "gold": "भारतीय जनता पार्टी ( भाजपा )",
+          "category": "boundary_mismatch",
           "pred": "भारतीय जनता पार्टी",
-          "type": "ORG"
+          "pred_type": "ORG",
+          "gold": "भारतीय जनता पार्टी ( भाजपा )",
+          "gold_type": "ORG"
         },
         {
-          "gold": "भारतीय जनता पार्टी ( भाजपा )",
+          "category": "boundary_mismatch",
           "pred": "भाजपा",
-          "type": "ORG"
+          "pred_type": "ORG",
+          "gold": "भारतीय जनता पार्टी ( भाजपा )",
+          "gold_type": "ORG",
+          "unpaired_overlap_with_matched_gold": true
         }
       ],
-      "fn": [],
-      "fp": [],
-      "dup_fp": []
+      "categories_unique": [
+        "boundary_mismatch"
+      ]
     },
     {
       "test_idx": 545,
@@ -2119,21 +2126,21 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"राष्ट्रीय स्वयंसेवक संघ\", \"type\": \"ORG\"}, {\"text\": \"मधेपुरा\", \"type\": \"LOC\"}, {\"text\": \"वेद व्यास कॉलेज मधेपुरा\", \"type\": \"ORG\"}]}",
-      "mistake_kinds": [
-        "entity_type_confusion"
-      ],
+      "fp": 1,
+      "fn": 1,
       "invalid_subkind": null,
-      "wrong_type": [
+      "error_events": [
         {
-          "text": "वेद व्यास कॉलेज मधेपुरा",
-          "gold_type": "LOC",
-          "pred_type": "ORG"
+          "category": "entity_type_confusion",
+          "pred": "वेद व्यास कॉलेज मधेपुरा",
+          "pred_type": "ORG",
+          "gold": "वेद व्यास कॉलेज मधेपुरा",
+          "gold_type": "LOC"
         }
       ],
-      "boundary": [],
-      "fn": [],
-      "fp": [],
-      "dup_fp": []
+      "categories_unique": [
+        "entity_type_confusion"
+      ]
     },
     {
       "test_idx": 601,
@@ -2163,20 +2170,19 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"दिल्ली\", \"type\": \"LOC\"}, {\"text\": \"टेलीवन कंज्यूमर प्राइवेट लिमिटेड\", \"type\": \"ORG\"}, {\"text\": \"दिव्या जीवन किट\", \"type\": \"ORG\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 1,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "दिव्या जीवन किट",
-          "type": "ORG"
+          "category": "extra_entity_in_sentence",
+          "pred": "दिव्या जीवन किट",
+          "pred_type": "ORG"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 610,
@@ -2210,21 +2216,21 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"स्वामी अग्निवेश\", \"type\": \"PER\"}, {\"text\": \"भाजपा\", \"type\": \"ORG\"}, {\"text\": \"भाजपा\", \"type\": \"ORG\"}]}",
-      "mistake_kinds": [
-        "boundary_mismatch"
-      ],
+      "fp": 1,
+      "fn": 1,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [
+      "error_events": [
         {
-          "gold": "अग्निवेश",
+          "category": "boundary_mismatch",
           "pred": "स्वामी अग्निवेश",
-          "type": "PER"
+          "pred_type": "PER",
+          "gold": "अग्निवेश",
+          "gold_type": "PER"
         }
       ],
-      "fn": [],
-      "fp": [],
-      "dup_fp": []
+      "categories_unique": [
+        "boundary_mismatch"
+      ]
     },
     {
       "test_idx": 614,
@@ -2270,27 +2276,27 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"मुहम्मद जवाद ज़रीफ़\", \"type\": \"PER\"}, {\"text\": \"आसियान संघ\", \"type\": \"ORG\"}, {\"text\": \"ईरान\", \"type\": \"LOC\"}, {\"text\": \"ईरान\", \"type\": \"LOC\"}]}",
-      "mistake_kinds": [
-        "boundary_mismatch",
-        "missed_entity_fn"
-      ],
+      "fp": 1,
+      "fn": 2,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [
+      "error_events": [
         {
-          "gold": "आसियान",
+          "category": "boundary_mismatch",
           "pred": "आसियान संघ",
-          "type": "ORG"
-        }
-      ],
-      "fn": [
+          "pred_type": "ORG",
+          "gold": "आसियान",
+          "gold_type": "ORG"
+        },
         {
-          "text": "ईरान",
-          "type": "LOC"
+          "category": "missed_entity_fn_valid_json",
+          "gold": "ईरान",
+          "gold_type": "LOC"
         }
       ],
-      "fp": [],
-      "dup_fp": []
+      "categories_unique": [
+        "boundary_mismatch",
+        "missed_entity_fn_valid_json"
+      ]
     },
     {
       "test_idx": 627,
@@ -2320,20 +2326,19 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"संजय लीला भंसाली\", \"type\": \"PER\"}, {\"text\": \"पद्मावती\", \"type\": \"PER\"}, {\"text\": \"दीपिका पादुकोण\", \"type\": \"PER\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 1,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "पद्मावती",
-          "type": "PER"
+          "category": "extra_entity_in_sentence",
+          "pred": "पद्मावती",
+          "pred_type": "PER"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 634,
@@ -2359,24 +2364,24 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"सरयूतट\", \"type\": \"LOC\"}, {\"text\": \"लेजर शो\", \"type\": \"PER\"}, {\"text\": \"उभरे राम\", \"type\": \"PER\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 2,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "सरयूतट",
-          "type": "LOC"
+          "category": "extra_entity_in_sentence",
+          "pred": "सरयूतट",
+          "pred_type": "LOC"
         },
         {
-          "text": "लेजर शो",
-          "type": "PER"
+          "category": "extra_entity_in_sentence",
+          "pred": "लेजर शो",
+          "pred_type": "PER"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 638,
@@ -2398,20 +2403,19 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"क्रिस्टियानो रोनाल्डो\", \"type\": \"PER\"}]}",
-      "mistake_kinds": [
-        "missed_entity_fn"
-      ],
+      "fp": 0,
+      "fn": 1,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [
+      "error_events": [
         {
-          "text": "पुर्तगाल",
-          "type": "LOC"
+          "category": "missed_entity_fn_valid_json",
+          "gold": "पुर्तगाल",
+          "gold_type": "LOC"
         }
       ],
-      "fp": [],
-      "dup_fp": []
+      "categories_unique": [
+        "missed_entity_fn_valid_json"
+      ]
     },
     {
       "test_idx": 642,
@@ -2441,26 +2445,29 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"धोलेड़ा\", \"type\": \"LOC\"}, {\"text\": \"क्रेशर जोन\", \"type\": \"LOC\"}, {\"text\": \"अरावली\", \"type\": \"LOC\"}]}",
-      "mistake_kinds": [
-        "boundary_mismatch"
-      ],
+      "fp": 2,
+      "fn": 1,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [
+      "error_events": [
         {
-          "gold": "धोलेड़ा क्रेशर जोन",
+          "category": "boundary_mismatch",
           "pred": "धोलेड़ा",
-          "type": "LOC"
+          "pred_type": "LOC",
+          "gold": "धोलेड़ा क्रेशर जोन",
+          "gold_type": "LOC"
         },
         {
-          "gold": "धोलेड़ा क्रेशर जोन",
+          "category": "boundary_mismatch",
           "pred": "क्रेशर जोन",
-          "type": "LOC"
+          "pred_type": "LOC",
+          "gold": "धोलेड़ा क्रेशर जोन",
+          "gold_type": "LOC",
+          "unpaired_overlap_with_matched_gold": true
         }
       ],
-      "fn": [],
-      "fp": [],
-      "dup_fp": []
+      "categories_unique": [
+        "boundary_mismatch"
+      ]
     },
     {
       "test_idx": 650,
@@ -2486,24 +2493,24 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"वि किशन\", \"type\": \"PER\"}, {\"text\": \"पीताम्बर\", \"type\": \"LOC\"}, {\"text\": \"बॉलीवुड\", \"type\": \"LOC\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 2,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "पीताम्बर",
-          "type": "LOC"
+          "category": "extra_entity_in_sentence",
+          "pred": "पीताम्बर",
+          "pred_type": "LOC"
         },
         {
-          "text": "बॉलीवुड",
-          "type": "LOC"
+          "category": "extra_entity_in_sentence",
+          "pred": "बॉलीवुड",
+          "pred_type": "LOC"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 666,
@@ -2541,20 +2548,19 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"शीला त्यागी\", \"type\": \"PER\"}, {\"text\": \"सर्वोदय विन्ध्य विकास समिति\", \"type\": \"ORG\"}, {\"text\": \"रीवा\", \"type\": \"LOC\"}, {\"text\": \"आशा प्रशिक्षण\", \"type\": \"ORG\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 1,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "आशा प्रशिक्षण",
-          "type": "ORG"
+          "category": "extra_entity_in_sentence",
+          "pred": "आशा प्रशिक्षण",
+          "pred_type": "ORG"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 668,
@@ -2579,32 +2585,34 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"धनतेरस\", \"type\": \"PER\"}, {\"text\": \"दिवाली\", \"type\": \"PER\"}, {\"text\": \"गोवर्द्धन पूजा\", \"type\": \"PER\"}, {\"text\": \"भैयादूज\", \"type\": \"PER\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 4,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "धनतेरस",
-          "type": "PER"
+          "category": "extra_entity_in_sentence",
+          "pred": "धनतेरस",
+          "pred_type": "PER"
         },
         {
-          "text": "दिवाली",
-          "type": "PER"
+          "category": "extra_entity_in_sentence",
+          "pred": "दिवाली",
+          "pred_type": "PER"
         },
         {
-          "text": "गोवर्द्धन पूजा",
-          "type": "PER"
+          "category": "extra_entity_in_sentence",
+          "pred": "गोवर्द्धन पूजा",
+          "pred_type": "PER"
         },
         {
-          "text": "भैयादूज",
-          "type": "PER"
+          "category": "extra_entity_in_sentence",
+          "pred": "भैयादूज",
+          "pred_type": "PER"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 670,
@@ -2621,24 +2629,24 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"ईशान कोण\", \"type\": \"PER\"}, {\"text\": \"नैऋत्य कोण\", \"type\": \"PER\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 2,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "ईशान कोण",
-          "type": "PER"
+          "category": "extra_entity_in_sentence",
+          "pred": "ईशान कोण",
+          "pred_type": "PER"
         },
         {
-          "text": "नैऋत्य कोण",
-          "type": "PER"
+          "category": "extra_entity_in_sentence",
+          "pred": "नैऋत्य कोण",
+          "pred_type": "PER"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 730,
@@ -2664,24 +2672,24 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"पार्थी\", \"type\": \"PER\"}, {\"text\": \"जूस\", \"type\": \"PER\"}, {\"text\": \"आकाश सिंह चंदेल\", \"type\": \"PER\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 2,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "पार्थी",
-          "type": "PER"
+          "category": "extra_entity_in_sentence",
+          "pred": "पार्थी",
+          "pred_type": "PER"
         },
         {
-          "text": "जूस",
-          "type": "PER"
+          "category": "extra_entity_in_sentence",
+          "pred": "जूस",
+          "pred_type": "PER"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 733,
@@ -2715,26 +2723,25 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"कुल्लू\", \"type\": \"PER\"}, {\"text\": \"एसआईयू\", \"type\": \"ORG\"}, {\"text\": \"प्रदेश उच्च न्यायालय\", \"type\": \"ORG\"}]}",
-      "mistake_kinds": [
-        "missed_entity_fn",
-        "spurious_hallucination_fp"
-      ],
+      "fp": 1,
+      "fn": 1,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [
+      "error_events": [
         {
-          "text": "विजिलेंस",
-          "type": "ORG"
+          "category": "extra_entity_in_sentence",
+          "pred": "कुल्लू",
+          "pred_type": "PER"
+        },
+        {
+          "category": "missed_entity_fn_valid_json",
+          "gold": "विजिलेंस",
+          "gold_type": "ORG"
         }
       ],
-      "fp": [
-        {
-          "text": "कुल्लू",
-          "type": "PER"
-        }
-      ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence",
+        "missed_entity_fn_valid_json"
+      ]
     },
     {
       "test_idx": 779,
@@ -2760,33 +2767,33 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"अकबर मैरिज\", \"type\": \"PER\"}, {\"text\": \"मो\", \"type\": \"PER\"}]}",
-      "mistake_kinds": [
-        "entity_type_confusion",
-        "missed_entity_fn",
-        "spurious_hallucination_fp"
-      ],
+      "fp": 2,
+      "fn": 2,
       "invalid_subkind": null,
-      "wrong_type": [
+      "error_events": [
         {
-          "text": "अकबर मैरिज",
-          "gold_type": "LOC",
+          "category": "entity_type_confusion",
+          "pred": "अकबर मैरिज",
+          "pred_type": "PER",
+          "gold": "अकबर मैरिज",
+          "gold_type": "LOC"
+        },
+        {
+          "category": "extra_entity_in_sentence",
+          "pred": "मो",
           "pred_type": "PER"
-        }
-      ],
-      "boundary": [],
-      "fn": [
+        },
         {
-          "text": "रोड",
-          "type": "LOC"
+          "category": "missed_entity_fn_valid_json",
+          "gold": "रोड",
+          "gold_type": "LOC"
         }
       ],
-      "fp": [
-        {
-          "text": "मो",
-          "type": "PER"
-        }
-      ],
-      "dup_fp": []
+      "categories_unique": [
+        "entity_type_confusion",
+        "extra_entity_in_sentence",
+        "missed_entity_fn_valid_json"
+      ]
     },
     {
       "test_idx": 785,
@@ -2812,26 +2819,25 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"कर्नलगंज\", \"type\": \"LOC\"}, {\"text\": \"देवी\", \"type\": \"PER\"}]}",
-      "mistake_kinds": [
-        "missed_entity_fn",
-        "spurious_hallucination_fp"
-      ],
+      "fp": 1,
+      "fn": 1,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [
+      "error_events": [
         {
-          "text": "सरैंया नान्हू",
-          "type": "PER"
+          "category": "extra_entity_in_sentence",
+          "pred": "देवी",
+          "pred_type": "PER"
+        },
+        {
+          "category": "missed_entity_fn_valid_json",
+          "gold": "सरैंया नान्हू",
+          "gold_type": "PER"
         }
       ],
-      "fp": [
-        {
-          "text": "देवी",
-          "type": "PER"
-        }
-      ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence",
+        "missed_entity_fn_valid_json"
+      ]
     },
     {
       "test_idx": 792,
@@ -2857,24 +2863,24 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"प्रणय\", \"type\": \"PER\"}, {\"text\": \"श्रृंगार\", \"type\": \"PER\"}, {\"text\": \"नागार्जुन निराला\", \"type\": \"PER\"}]}",
-      "mistake_kinds": [
-        "spurious_hallucination_fp"
-      ],
+      "fp": 2,
+      "fn": 0,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [],
-      "fn": [],
-      "fp": [
+      "error_events": [
         {
-          "text": "प्रणय",
-          "type": "PER"
+          "category": "extra_entity_in_sentence",
+          "pred": "प्रणय",
+          "pred_type": "PER"
         },
         {
-          "text": "श्रृंगार",
-          "type": "PER"
+          "category": "extra_entity_in_sentence",
+          "pred": "श्रृंगार",
+          "pred_type": "PER"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "extra_entity_in_sentence"
+      ]
     },
     {
       "test_idx": 796,
@@ -2896,27 +2902,27 @@
         }
       ],
       "raw_pred": "{\"entities\": [{\"text\": \"रिंकू\", \"type\": \"PER\"}, {\"text\": \"बेशर्म\", \"type\": \"PER\"}]}",
-      "mistake_kinds": [
-        "boundary_mismatch",
-        "spurious_hallucination_fp"
-      ],
+      "fp": 2,
+      "fn": 1,
       "invalid_subkind": null,
-      "wrong_type": [],
-      "boundary": [
+      "error_events": [
         {
-          "gold": "रिंकू सियार",
+          "category": "boundary_mismatch",
           "pred": "रिंकू",
-          "type": "PER"
-        }
-      ],
-      "fn": [],
-      "fp": [
+          "pred_type": "PER",
+          "gold": "रिंकू सियार",
+          "gold_type": "PER"
+        },
         {
-          "text": "बेशर्म",
-          "type": "PER"
+          "category": "extra_entity_in_sentence",
+          "pred": "बेशर्म",
+          "pred_type": "PER"
         }
       ],
-      "dup_fp": []
+      "categories_unique": [
+        "boundary_mismatch",
+        "extra_entity_in_sentence"
+      ]
     }
   ]
 }
