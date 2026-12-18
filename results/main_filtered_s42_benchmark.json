@@ -1,0 +1,58 @@
+{
+  "run_name": "main_filtered_s42",
+  "mode": "full",
+  "gpu_type": "Tesla T4",
+  "device_capability": [
+    7,
+    5
+  ],
+  "precision": "fp16",
+  "torch_dtype": "torch.float16",
+  "total_gpu_time_sec": 7272.56,
+  "total_gpu_time_hours": 2.0202,
+  "total_non_pad_train_tokens": 5328267,
+  "total_completion_tokens": 996157,
+  "tokens_per_second": 732.65,
+  "peak_gpu_memory_mb": 8863.27,
+  "all_losses_finite": true,
+  "final_train_loss": 0.06540797777175904,
+  "best_metric_eval_loss": 0.05921553447842598,
+  "best_model_checkpoint": "/kaggle/working/Vyakti-Sthan-Sanstha/outputs/main_filtered_s42/checkpoint-1250",
+  "saved_checkpoints_in_output_dir": [
+    "checkpoint-1000",
+    "checkpoint-1250"
+  ],
+  "final_adapter_dir": "/kaggle/working/Vyakti-Sthan-Sanstha/outputs/main_filtered_s42/final_adapter",
+  "saved_adapter_files": [
+    "README.md",
+    "adapter_config.json",
+    "adapter_model.safetensors",
+    "chat_template.jinja",
+    "tokenizer.json",
+    "tokenizer_config.json",
+    "training_args.bin"
+  ],
+  "resumed_from_checkpoint": null,
+  "eval_loss_curve": [
+    {
+      "step": 250,
+      "eval_loss": 0.0770270824432373
+    },
+    {
+      "step": 500,
+      "eval_loss": 0.0679047480225563
+    },
+    {
+      "step": 750,
+      "eval_loss": 0.0623798631131649
+    },
+    {
+      "step": 1000,
+      "eval_loss": 0.06017102673649788
+    },
+    {
+      "step": 1250,
+      "eval_loss": 0.05921553447842598
+    }
+  ]
+}

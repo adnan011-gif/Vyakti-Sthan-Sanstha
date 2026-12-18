@@ -33,6 +33,18 @@ Each subfolder also stores its checkpoint history (`checkpoint-*`) and `results/
 - **Schedule**: `1` epoch on `20,000` rows, effective batch size `16` (`4 x 4`), cosine LR `2e-4`, `warmup_ratio=0.05`, `max_seq_len=768`, best checkpoint selected on a fixed `1,500`-row clean validation subset (`eval_steps=250`, `save_steps=250`).
 - **Hardware**: Single Tesla T4 (`16 GB`, `fp16`).
 
+## Evaluation Results (`ai4bharat/naamapadam` `hi` test split, `867` rows)
+
+| Model / Run | Overall P | Overall R | Overall F1 (95% CI) | PER F1 | ORG F1 | LOC F1 | Invalid JSON |
+|---|---:|---:|---|---:|---:|---:|---:|
+| Base (`Qwen2.5-1.5B-Instruct`, 3-shot, strict) | 0.3913 | 0.3826 | 0.3869 ([0.3592, 0.4145]) | 0.4271 | 0.3169 | 0.4045 | 14.76% |
+| `main_filtered_s42` (filtered 20k, zero-shot) | 0.6492 | 0.6993 | **0.6733** ([0.6463, 0.6990]) | 0.7029 | 0.5911 | 0.7081 | 1.04% |
+| `ablation_unfiltered_s42` (hygiene-only 20k, zero-shot) | 0.6325 | 0.6916 | 0.6607 ([0.6342, 0.6872]) | 0.6830 | 0.5717 | 0.7102 | 0.92% |
+
+- Paired bootstrap (`main_filtered_s42` vs. strict baseline, 1,000 resamples): `ΔF1 = +0.2864` (`[+0.2576, +0.3146]`, `p < 0.001`).
+- Paired bootstrap (`main_filtered_s42` vs. `ablation_unfiltered_s42`, 1,000 resamples): `ΔF1 = +0.0126` (`[-0.0025, +0.0274]`, `p = 0.0540` — interval includes zero, so filtering gain over hygiene-only is within single-seed noise).
+- Note: Seed-to-seed variance was not measured; variance is reported via 1,000-resample bootstrap 95% CIs.
+
 ## Usage
 
 ```python

@@ -1,0 +1,408 @@
+{
+  "test_rows": 867,
+  "bootstrap_resamples": 1000,
+  "bootstrap_seed": 42,
+  "seed_to_seed_variance_measured": false,
+  "variance_note": "Seed-to-seed variance was not measured due to the 19 Dec 2026 submission deadline; variance is quantified via 1,000-replicate paired and single-run bootstrap 95% CIs.",
+  "baseline": {
+    "score": {
+      "n_rows": 867,
+      "valid_json_count": 739,
+      "invalid_json_count": 128,
+      "invalid_json_share": 0.147636,
+      "invalid_reasons": {
+        "json_decode_error": 34,
+        "invalid_type": 94
+      },
+      "exact_row_match_count": 128,
+      "exact_row_match_share": 0.147636,
+      "overall": {
+        "tp": 738,
+        "fp": 1148,
+        "fn": 1191,
+        "precision": 0.391304,
+        "recall": 0.382582,
+        "f1": 0.386894
+      },
+      "per_type": {
+        "PER": {
+          "tp": 321,
+          "fp": 392,
+          "fn": 469,
+          "precision": 0.45021,
+          "recall": 0.406329,
+          "f1": 0.427146
+        },
+        "ORG": {
+          "tp": 183,
+          "fp": 447,
+          "fn": 342,
+          "precision": 0.290476,
+          "recall": 0.348571,
+          "f1": 0.316883
+        },
+        "LOC": {
+          "tp": 234,
+          "fp": 309,
+          "fn": 380,
+          "precision": 0.430939,
+          "recall": 0.381107,
+          "f1": 0.404494
+        }
+      },
+      "matching_rules": {
+        "text_normalization": "Unicode NFC + strip + single-space whitespace collapse",
+        "matching": "Exact (normalized_text, type) multiset (Counter) match per sentence",
+        "invalid_json_handling": "Counted in invalid_json_share and scored as empty predictions []",
+        "overall_aggregation": "Micro-averaged across PER, ORG, LOC"
+      }
+    },
+    "bootstrap_ci": {
+      "n_bootstrap": 1000,
+      "seed": 42,
+      "overall_f1": {
+        "mean": 0.387012,
+        "std": 0.013981,
+        "ci95_low": 0.359152,
+        "ci95_high": 0.414491
+      },
+      "per_type_f1": {
+        "PER": {
+          "mean": 0.427657,
+          "std": 0.02188,
+          "ci95_low": 0.38132,
+          "ci95_high": 0.469881
+        },
+        "ORG": {
+          "mean": 0.316656,
+          "std": 0.020139,
+          "ci95_low": 0.278018,
+          "ci95_high": 0.355828
+        },
+        "LOC": {
+          "mean": 0.403617,
+          "std": 0.026238,
+          "ci95_low": 0.352505,
+          "ci95_high": 0.453533
+        }
+      }
+    },
+    "inference_time_sec": 724.838,
+    "avg_tokens_per_hindi_test_sentence": 102.359,
+    "chosen_prompt_mode": "few_shot"
+  },
+  "runs": {
+    "main_filtered_s42": {
+      "run_name": "main_filtered_s42",
+      "predictions_file": "/Users/mohammadadnankhan/Desktop/Vyakti-Sthan-Sanstha/results/main_filtered_s42_predictions.jsonl",
+      "score": {
+        "n_rows": 867,
+        "valid_json_count": 858,
+        "invalid_json_count": 9,
+        "invalid_json_share": 0.010381,
+        "invalid_reasons": {
+          "json_decode_error": 9
+        },
+        "exact_row_match_count": 352,
+        "exact_row_match_share": 0.405998,
+        "overall": {
+          "tp": 1349,
+          "fp": 729,
+          "fn": 580,
+          "precision": 0.649182,
+          "recall": 0.699326,
+          "f1": 0.673322
+        },
+        "per_type": {
+          "PER": {
+            "tp": 562,
+            "fp": 247,
+            "fn": 228,
+            "precision": 0.694685,
+            "recall": 0.711392,
+            "f1": 0.702939
+          },
+          "ORG": {
+            "tp": 331,
+            "fp": 264,
+            "fn": 194,
+            "precision": 0.556303,
+            "recall": 0.630476,
+            "f1": 0.591071
+          },
+          "LOC": {
+            "tp": 456,
+            "fp": 218,
+            "fn": 158,
+            "precision": 0.676558,
+            "recall": 0.742671,
+            "f1": 0.708075
+          }
+        },
+        "matching_rules": {
+          "text_normalization": "Unicode NFC + strip + single-space whitespace collapse",
+          "matching": "Exact (normalized_text, type) multiset (Counter) match per sentence",
+          "invalid_json_handling": "Counted in invalid_json_share and scored as empty predictions []",
+          "overall_aggregation": "Micro-averaged across PER, ORG, LOC"
+        }
+      },
+      "bootstrap_ci": {
+        "n_bootstrap": 1000,
+        "seed": 42,
+        "overall_f1": {
+          "mean": 0.673066,
+          "std": 0.013678,
+          "ci95_low": 0.646306,
+          "ci95_high": 0.699038
+        },
+        "per_type_f1": {
+          "PER": {
+            "mean": 0.702499,
+            "std": 0.023107,
+            "ci95_low": 0.654769,
+            "ci95_high": 0.746677
+          },
+          "ORG": {
+            "mean": 0.589834,
+            "std": 0.021636,
+            "ci95_low": 0.546725,
+            "ci95_high": 0.630729
+          },
+          "LOC": {
+            "mean": 0.70833,
+            "std": 0.019326,
+            "ci95_low": 0.667837,
+            "ci95_high": 0.744021
+          }
+        }
+      },
+      "paired_vs_baseline": {
+        "overall": {
+          "n_bootstrap": 1000,
+          "seed": 42,
+          "baseline_f1": 0.386894,
+          "candidate_f1": 0.673322,
+          "observed_delta_f1": 0.286428,
+          "delta_ci95_low": 0.257631,
+          "delta_ci95_high": 0.314561,
+          "delta_std": 0.015033,
+          "one_sided_p_value": 0.0
+        },
+        "per_type": {
+          "PER": {
+            "a_f1": 0.427146,
+            "b_f1": 0.702939,
+            "observed_delta_f1": 0.275794,
+            "delta_ci95_low": 0.232645,
+            "delta_ci95_high": 0.321041,
+            "one_sided_p_value": 0.0
+          },
+          "ORG": {
+            "a_f1": 0.316883,
+            "b_f1": 0.591071,
+            "observed_delta_f1": 0.274188,
+            "delta_ci95_low": 0.222789,
+            "delta_ci95_high": 0.324349,
+            "one_sided_p_value": 0.0
+          },
+          "LOC": {
+            "a_f1": 0.404494,
+            "b_f1": 0.708075,
+            "observed_delta_f1": 0.30358,
+            "delta_ci95_low": 0.25285,
+            "delta_ci95_high": 0.358477,
+            "one_sided_p_value": 0.0
+          }
+        }
+      },
+      "eval_subset_sha256": "e3c15455f22e5d98",
+      "seed": 42,
+      "hf_train_split": "train",
+      "train_gpu_hours": 2.0202,
+      "train_tokens_per_sec": 732.65,
+      "peak_gpu_memory_mb": 8863.27,
+      "best_eval_loss": 0.05921553447842598,
+      "best_model_checkpoint": "/kaggle/working/Vyakti-Sthan-Sanstha/outputs/main_filtered_s42/checkpoint-1250",
+      "inference_time_sec": 674.645,
+      "avg_tokens_per_hindi_test_sentence": 102.359
+    },
+    "ablation_unfiltered_s42": {
+      "run_name": "ablation_unfiltered_s42",
+      "predictions_file": "/Users/mohammadadnankhan/Desktop/Vyakti-Sthan-Sanstha/results/ablation_unfiltered_s42_predictions.jsonl",
+      "score": {
+        "n_rows": 867,
+        "valid_json_count": 859,
+        "invalid_json_count": 8,
+        "invalid_json_share": 0.009227,
+        "invalid_reasons": {
+          "json_decode_error": 8
+        },
+        "exact_row_match_count": 323,
+        "exact_row_match_share": 0.372549,
+        "overall": {
+          "tp": 1334,
+          "fp": 775,
+          "fn": 595,
+          "precision": 0.632527,
+          "recall": 0.69155,
+          "f1": 0.660723
+        },
+        "per_type": {
+          "PER": {
+            "tp": 543,
+            "fp": 257,
+            "fn": 247,
+            "precision": 0.67875,
+            "recall": 0.687342,
+            "f1": 0.683019
+          },
+          "ORG": {
+            "tp": 323,
+            "fp": 282,
+            "fn": 202,
+            "precision": 0.533884,
+            "recall": 0.615238,
+            "f1": 0.571681
+          },
+          "LOC": {
+            "tp": 468,
+            "fp": 236,
+            "fn": 146,
+            "precision": 0.664773,
+            "recall": 0.762215,
+            "f1": 0.710167
+          }
+        },
+        "matching_rules": {
+          "text_normalization": "Unicode NFC + strip + single-space whitespace collapse",
+          "matching": "Exact (normalized_text, type) multiset (Counter) match per sentence",
+          "invalid_json_handling": "Counted in invalid_json_share and scored as empty predictions []",
+          "overall_aggregation": "Micro-averaged across PER, ORG, LOC"
+        }
+      },
+      "bootstrap_ci": {
+        "n_bootstrap": 1000,
+        "seed": 42,
+        "overall_f1": {
+          "mean": 0.660801,
+          "std": 0.013193,
+          "ci95_low": 0.634245,
+          "ci95_high": 0.687236
+        },
+        "per_type_f1": {
+          "PER": {
+            "mean": 0.682695,
+            "std": 0.023397,
+            "ci95_low": 0.634614,
+            "ci95_high": 0.727709
+          },
+          "ORG": {
+            "mean": 0.570937,
+            "std": 0.021152,
+            "ci95_low": 0.529021,
+            "ci95_high": 0.611402
+          },
+          "LOC": {
+            "mean": 0.710971,
+            "std": 0.01923,
+            "ci95_low": 0.672809,
+            "ci95_high": 0.747654
+          }
+        }
+      },
+      "paired_vs_baseline": {
+        "overall": {
+          "n_bootstrap": 1000,
+          "seed": 42,
+          "baseline_f1": 0.386894,
+          "candidate_f1": 0.660723,
+          "observed_delta_f1": 0.273829,
+          "delta_ci95_low": 0.245645,
+          "delta_ci95_high": 0.303244,
+          "delta_std": 0.014904,
+          "one_sided_p_value": 0.0
+        },
+        "per_type": {
+          "PER": {
+            "a_f1": 0.427146,
+            "b_f1": 0.683019,
+            "observed_delta_f1": 0.255873,
+            "delta_ci95_low": 0.210573,
+            "delta_ci95_high": 0.301253,
+            "one_sided_p_value": 0.0
+          },
+          "ORG": {
+            "a_f1": 0.316883,
+            "b_f1": 0.571681,
+            "observed_delta_f1": 0.254798,
+            "delta_ci95_low": 0.205703,
+            "delta_ci95_high": 0.303832,
+            "one_sided_p_value": 0.0
+          },
+          "LOC": {
+            "a_f1": 0.404494,
+            "b_f1": 0.710167,
+            "observed_delta_f1": 0.305673,
+            "delta_ci95_low": 0.254098,
+            "delta_ci95_high": 0.361613,
+            "one_sided_p_value": 0.0
+          }
+        }
+      },
+      "eval_subset_sha256": "e3c15455f22e5d98",
+      "seed": 42,
+      "hf_train_split": "ablation_unfiltered",
+      "train_gpu_hours": 2.2871,
+      "train_tokens_per_sec": 657.47,
+      "peak_gpu_memory_mb": 8863.27,
+      "best_eval_loss": 0.05712402984499931,
+      "best_model_checkpoint": "/kaggle/working/Vyakti-Sthan-Sanstha/outputs/ablation_unfiltered_s42/checkpoint-1250",
+      "inference_time_sec": 669.656,
+      "avg_tokens_per_hindi_test_sentence": 102.359
+    }
+  },
+  "ablation_filtered_vs_unfiltered": {
+    "overall": {
+      "n_bootstrap": 1000,
+      "seed": 42,
+      "baseline_f1": 0.660723,
+      "candidate_f1": 0.673322,
+      "observed_delta_f1": 0.012599,
+      "delta_ci95_low": -0.002537,
+      "delta_ci95_high": 0.027361,
+      "delta_std": 0.007609,
+      "one_sided_p_value": 0.054
+    },
+    "per_type": {
+      "PER": {
+        "a_f1": 0.683019,
+        "b_f1": 0.702939,
+        "observed_delta_f1": 0.01992,
+        "delta_ci95_low": -0.002608,
+        "delta_ci95_high": 0.043735,
+        "one_sided_p_value": 0.049
+      },
+      "ORG": {
+        "a_f1": 0.571681,
+        "b_f1": 0.591071,
+        "observed_delta_f1": 0.01939,
+        "delta_ci95_low": -0.011481,
+        "delta_ci95_high": 0.053651,
+        "one_sided_p_value": 0.127
+      },
+      "LOC": {
+        "a_f1": 0.710167,
+        "b_f1": 0.708075,
+        "observed_delta_f1": -0.002092,
+        "delta_ci95_low": -0.024122,
+        "delta_ci95_high": 0.018641,
+        "one_sided_p_value": 0.586
+      }
+    }
+  },
+  "eval_subset_hashes": {
+    "main_filtered_s42": "e3c15455f22e5d98",
+    "ablation_unfiltered_s42": "e3c15455f22e5d98"
+  },
+  "eval_subset_consistent": true
+}

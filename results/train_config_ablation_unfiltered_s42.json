@@ -1,0 +1,74 @@
+{
+  "mode": "full",
+  "run_name": "ablation_unfiltered_s42",
+  "model_id": "Qwen/Qwen2.5-1.5B-Instruct",
+  "package_versions": {
+    "torch": "2.11.0+cu130",
+    "transformers": "5.20.2",
+    "peft": "0.21.2",
+    "trl": "1.20.0",
+    "accelerate": "1.15.0",
+    "datasets": "4.8.5",
+    "huggingface_hub": "1.33.0"
+  },
+  "gpu_type": "Tesla T4",
+  "device_capability": [
+    7,
+    5
+  ],
+  "precision": "fp16",
+  "torch_dtype": "torch.float16",
+  "load_in_4bit": false,
+  "gradient_checkpointing": true,
+  "completion_only_loss": true,
+  "dataset": {
+    "hf_dataset": "maiadnanhoon/vyakti-sthan-sanstha-data",
+    "hf_train_split": "ablation_unfiltered",
+    "train_file": "/kaggle/working/Vyakti-Sthan-Sanstha/data/processed/train_filtered.jsonl",
+    "train_examples": 20000,
+    "val_eval_examples": 1500,
+    "eval_subset_seed": 42,
+    "eval_subset_sha256": "e3c15455f22e5d98",
+    "skipped_empty_completion": 0
+  },
+  "seed": 42,
+  "max_seq_len": 768,
+  "lora": {
+    "r": 16,
+    "lora_alpha": 32,
+    "lora_dropout": 0.05,
+    "target_modules": [
+      "down_proj",
+      "gate_proj",
+      "k_proj",
+      "o_proj",
+      "q_proj",
+      "up_proj",
+      "v_proj"
+    ],
+    "trainable_params": 18464768,
+    "total_params": 1562179072,
+    "trainable_share_pct": 1.182
+  },
+  "hyperparams": {
+    "epochs": 1.0,
+    "max_steps": 1250,
+    "batch_size": 4,
+    "grad_accum": 4,
+    "effective_batch_size": 16,
+    "lr": 0.0002,
+    "warmup_ratio": 0.05,
+    "warmup_steps": 62,
+    "eval_steps": 250,
+    "save_steps": 250,
+    "save_total_limit": 2,
+    "load_best_model_at_end": true,
+    "metric_for_best_model": "eval_loss"
+  },
+  "hub": {
+    "push_to_hub": true,
+    "hub_model_id": "maiadnanhoon/vyakti-sthan-sanstha-lora",
+    "subfolder": "ablation_unfiltered_s42",
+    "private": true
+  }
+}

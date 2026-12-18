@@ -1,0 +1,119 @@
+{
+  "run_name": "ablation_unfiltered_s42",
+  "base_model_id": "Qwen/Qwen2.5-1.5B-Instruct",
+  "adapter_path": "/kaggle/working/Vyakti-Sthan-Sanstha/outputs/ablation_unfiltered_s42/final_adapter",
+  "adapter_subfolder": null,
+  "few_shot": false,
+  "gpu_type": "Tesla T4",
+  "device_capability": [
+    7,
+    5
+  ],
+  "precision": "fp16",
+  "torch_dtype": "torch.float16",
+  "decoding": {
+    "do_sample": false,
+    "max_new_tokens": 256,
+    "batch_size": 16,
+    "early_stop_on_json_close": true
+  },
+  "is_smoke_run": false,
+  "test_limit": null,
+  "test_rows": 867,
+  "avg_tokens_per_hindi_test_sentence": 102.359,
+  "avg_prompt_tokens_per_test_row": 220.83,
+  "total_inference_time_sec": 669.656,
+  "test_metrics": {
+    "n_rows": 867,
+    "valid_json_count": 859,
+    "invalid_json_count": 8,
+    "invalid_json_share": 0.009227,
+    "invalid_reasons": {
+      "json_decode_error": 8
+    },
+    "exact_row_match_count": 323,
+    "exact_row_match_share": 0.372549,
+    "overall": {
+      "tp": 1334,
+      "fp": 775,
+      "fn": 595,
+      "precision": 0.632527,
+      "recall": 0.69155,
+      "f1": 0.660723
+    },
+    "per_type": {
+      "PER": {
+        "tp": 543,
+        "fp": 257,
+        "fn": 247,
+        "precision": 0.67875,
+        "recall": 0.687342,
+        "f1": 0.683019
+      },
+      "ORG": {
+        "tp": 323,
+        "fp": 282,
+        "fn": 202,
+        "precision": 0.533884,
+        "recall": 0.615238,
+        "f1": 0.571681
+      },
+      "LOC": {
+        "tp": 468,
+        "fp": 236,
+        "fn": 146,
+        "precision": 0.664773,
+        "recall": 0.762215,
+        "f1": 0.710167
+      }
+    },
+    "matching_rules": {
+      "text_normalization": "Unicode NFC + strip + single-space whitespace collapse",
+      "matching": "Exact (normalized_text, type) multiset (Counter) match per sentence",
+      "invalid_json_handling": "Counted in invalid_json_share and scored as empty predictions []",
+      "overall_aggregation": "Micro-averaged across PER, ORG, LOC"
+    }
+  },
+  "test_bootstrap_ci": {
+    "n_bootstrap": 1000,
+    "seed": 42,
+    "overall_f1": {
+      "mean": 0.660801,
+      "std": 0.013193,
+      "ci95_low": 0.634245,
+      "ci95_high": 0.687236
+    },
+    "per_type_f1": {
+      "PER": {
+        "mean": 0.682695,
+        "std": 0.023397,
+        "ci95_low": 0.634614,
+        "ci95_high": 0.727709
+      },
+      "ORG": {
+        "mean": 0.570937,
+        "std": 0.021152,
+        "ci95_low": 0.529021,
+        "ci95_high": 0.611402
+      },
+      "LOC": {
+        "mean": 0.710971,
+        "std": 0.01923,
+        "ci95_low": 0.672809,
+        "ci95_high": 0.747654
+      }
+    }
+  },
+  "paired_bootstrap_vs_baseline": {
+    "n_bootstrap": 1000,
+    "seed": 42,
+    "baseline_f1": 0.386894,
+    "candidate_f1": 0.660723,
+    "observed_delta_f1": 0.273829,
+    "delta_ci95_low": 0.245645,
+    "delta_ci95_high": 0.303244,
+    "delta_std": 0.014904,
+    "one_sided_p_value": 0.0
+  },
+  "predictions_file": "/kaggle/working/outputs_for_download/ablation_unfiltered_s42/ablation_unfiltered_s42_predictions.jsonl"
+}

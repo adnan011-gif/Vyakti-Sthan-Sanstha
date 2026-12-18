@@ -6,10 +6,13 @@ import argparse
 import csv
 import json
 import random
+import re
 import sys
 from collections import Counter
 from pathlib import Path
 from typing import Any
+
+from transformers import AutoTokenizer
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
@@ -21,35 +24,51 @@ from src.scorer import load_jsonl, normalize_entity_text, parse_prediction
 
 FIX_RECOMMENDATIONS: dict[str, str] = {
     "invalid_json_or_schema": (
-        "Add constrained JSON decoding (grammar/FSM) at inference and verify max_new_tokens headroom on long sentences."
+        "Increase max_new_tokens from 256 to 512 on long multi-entity sentences (all 9 invalid outputs hit the 256-token cap mid-JSON; 0 repetition loops)."
     ),
     "entity_type_confusion": (
-        "Weight or oversample hard disambiguation cases (e.g., ORG vs LOC for ministries/institutions, PER vs ORG for eponymous bodies) and clean probe-type noise more aggressively."
+        "Oversample or re-weight disambiguation examples (e.g., ORG vs LOC for institutions/ministries, PER vs ORG/LOC for festivals/languages) and tighten type-noise filtering."
     ),
     "boundary_mismatch": (
-        "Audit honourific/title conventions (e.g., श्री, मुख्यमंत्री) and trailing postposition stripping across training annotations so boundary rules stay consistent."
+        "Standardize title/honourific (e.g., श्री, डा, मुख्यमंत्री) and trailing modifier/postposition span conventions in training targets."
     ),
     "missed_entity_fn": (
-        "Filter false-negative all-O training rows (where proper nouns were unlabelled by English-Hindi projection) and increase training coverage on rare/transliterated entities."
+        "Filter or relabel false-negative all-O training rows (where alignment dropped proper nouns) and increase coverage of rare/transliterated entities."
     ),
     "spurious_hallucination_fp": (
-        "Verify generated spans against input sentence substrings and include clean negative (all-O) examples without generic noun/title over-tagging."
+        "Add post-generation substring verification against the input sentence and include clean negative (all-O) examples without generic noun/title over-tagging."
     ),
     "duplicate_overgeneration_fp": (
-        "Deduplicate identical repeated spans in post-processing or penalize repetition during decoding."
+        "Deduplicate identical repeated spans in post-processing or apply mild repetition penalty."
     ),
 }
+
+
+def _classify_invalid_json(raw_pred: str, tokenizer: Any, max_new_tokens: int) -> str:
+    """Classify an invalid-JSON prediction into truncation, repetition_loop, or syntax_or_schema."""
+    ntok = len(tokenizer.encode(raw_pred, add_special_tokens=False))
+    # Detect repeated identical entity objects (e.g., >= 3 identical {"text": ..., "type": ...})
+    items = re.findall(r'\{"text"\s*:\s*"[^"]*"\s*,\s*"type"\s*:\s*"[^"]*"\}', raw_pred)
+    if items and Counter(items).most_common(1)[0][1] >= 3:
+        return "repetition_loop"
+    if ntok >= max_new_tokens:
+        return "max_new_tokens_truncation"
+    return "syntax_or_schema_error"
 
 
 def _analyze_row_mistakes(
     gold_entities: list[dict[str, str]],
     raw_pred: str,
+    tokenizer: Any,
+    max_new_tokens: int,
 ) -> dict[str, Any] | None:
     """Return structured mistake details for a row, or None if exact match."""
     ok, pred_entities, reason = parse_prediction(raw_pred)
     if not ok:
+        subkind = _classify_invalid_json(raw_pred, tokenizer, max_new_tokens)
         return {
             "kinds": ["invalid_json_or_schema"],
+            "invalid_subkind": subkind,
             "pred_entities": [],
             "wrong_type": [],
             "boundary": [],
@@ -120,6 +139,7 @@ def _analyze_row_mistakes(
 
     return {
         "kinds": sorted(kinds),
+        "invalid_subkind": None,
         "pred_entities": pred_entities,
         "wrong_type": wrong_type,
         "boundary": boundary,
@@ -146,6 +166,7 @@ def main() -> None:
     preds_path = args.preds if args.preds.exists() else (ROOT_DIR / "predictions.jsonl")
     pred_lines = load_jsonl(preds_path)
 
+    tokenizer = AutoTokenizer.from_pretrained(config.BASE_MODEL_ID)
     ds = load_naamapadam_hi(verify_tags=False, splits_to_load=("test",))
     test_rows = build_test_rows(ds)
     assert len(pred_lines) == len(test_rows), (
@@ -153,14 +174,17 @@ def main() -> None:
     )
 
     kind_counts: Counter[str] = Counter()
+    invalid_subkind_counts: Counter[str] = Counter()
     mistake_rows: list[dict[str, Any]] = []
 
     for row, raw_pred in zip(test_rows, pred_lines):
-        detail = _analyze_row_mistakes(row["entities"], raw_pred)
+        detail = _analyze_row_mistakes(row["entities"], raw_pred, tokenizer, config.MAX_NEW_TOKENS)
         if detail is None:
             continue
         for k in detail["kinds"]:
             kind_counts[k] += 1
+        if detail["invalid_subkind"]:
+            invalid_subkind_counts[detail["invalid_subkind"]] += 1
         mistake_rows.append(
             {
                 "test_idx": row["test_idx"],
@@ -169,6 +193,7 @@ def main() -> None:
                 "pred_entities": detail["pred_entities"],
                 "raw_pred": raw_pred,
                 "mistake_kinds": detail["kinds"],
+                "invalid_subkind": detail["invalid_subkind"],
                 "wrong_type": detail["wrong_type"],
                 "boundary": detail["boundary"],
                 "fn": detail["fn"],
@@ -177,11 +202,11 @@ def main() -> None:
             }
         )
 
-    # Dump EVERY mistake row to results/errors.csv
     args.out_csv.parent.mkdir(parents=True, exist_ok=True)
     fieldnames = [
         "test_idx",
         "mistake_kinds",
+        "invalid_subkind",
         "sentence",
         "gold_json",
         "pred_json",
@@ -200,6 +225,7 @@ def main() -> None:
                 {
                     "test_idx": r["test_idx"],
                     "mistake_kinds": "|".join(r["mistake_kinds"]),
+                    "invalid_subkind": r["invalid_subkind"] or "",
                     "sentence": r["sentence"],
                     "gold_json": json.dumps(r["gold_entities"], ensure_ascii=False),
                     "pred_json": json.dumps(r["pred_entities"], ensure_ascii=False),
@@ -229,6 +255,7 @@ def main() -> None:
         "total_mistake_rows": len(mistake_rows),
         "exact_match_rows": len(test_rows) - len(mistake_rows),
         "all_mistakes_kind_counts": dict(kind_counts.most_common()),
+        "invalid_json_subkinds": dict(invalid_subkind_counts.most_common()),
         "sampled_mistake_rows_count": len(sampled),
         "sampled_kind_counts": dict(sampled_kind_counts.most_common()),
         "fix_recommendations": FIX_RECOMMENDATIONS,
@@ -252,9 +279,15 @@ def main() -> None:
             f"| `{kind}` | {cnt} | {sampled_kind_counts.get(kind, 0)} | {FIX_RECOMMENDATIONS.get(kind, '')} |"
         )
 
-    md_lines.extend(["", f"## 2. Sampled Mistakes ({len(sampled)} Random Rows, Seed {config.SEED})", ""])
+    if invalid_subkind_counts:
+        md_lines.extend(["", "## 2. Invalid-JSON Sub-Classification", ""])
+        for sk, cnt in invalid_subkind_counts.most_common():
+            md_lines.append(f"- `{sk}`: **{cnt}** rows")
+
+    md_lines.extend(["", f"## 3. Sampled Mistakes ({len(sampled)} Random Rows, Seed {config.SEED})", ""])
     for i, ex in enumerate(sampled, 1):
-        md_lines.append(f"### {i}. `test[{ex['test_idx']}]` — Kinds: `{', '.join(ex['mistake_kinds'])}`")
+        sub_note = f" [{ex['invalid_subkind']}]" if ex["invalid_subkind"] else ""
+        md_lines.append(f"### {i}. `test[{ex['test_idx']}]` — Kinds: `{', '.join(ex['mistake_kinds'])}`{sub_note}")
         md_lines.append(f"- **Sentence**: `{ex['sentence']}`")
         md_lines.append(f"- **Gold**: `{json.dumps(ex['gold_entities'], ensure_ascii=False)}`")
         md_lines.append(f"- **Pred**: `{ex['raw_pred']}`")
@@ -266,6 +299,8 @@ def main() -> None:
         f"Dumped {len(mistake_rows)} mistake rows to {args.out_csv}; "
         f"saved {args.out_json} and {args.out_md}"
     )
+    print("All mistake kind counts:", dict(kind_counts.most_common()))
+    print("Invalid-JSON subkinds:", dict(invalid_subkind_counts.most_common()))
     print(f"\n=== {len(sampled)} Random Mistakes (seed={config.SEED}) ===")
     for i, ex in enumerate(sampled, 1):
         print(f"[{i}/{len(sampled)}] test[{ex['test_idx']}] ({', '.join(ex['mistake_kinds'])})")
