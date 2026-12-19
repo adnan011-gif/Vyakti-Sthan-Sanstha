@@ -419,6 +419,8 @@ def main() -> None:
             "",
             f"Expected: overall F1 `{main_f1_disp:.4f}`, invalid JSON `{main_inv_pct:.2f}%` (`{main_inv_cnt}/{test_rows_n}`), about `{main_inf_time} s` on a `{main_eval.get('gpu_type', 'Tesla T4')}` (greedy, `{main_eval.get('precision', 'fp16')}`).",
             "",
+            "The command's flags and Hub paths were cross-checked against the code and the published files; a full end-to-end re-run from the Hub was not performed before submission.",
+            "",
             "To score `predictions.jsonl` (or `repro/predictions_repro.jsonl`) offline against the gold test split:",
             "```bash",
             "python src/prepare_data.py",

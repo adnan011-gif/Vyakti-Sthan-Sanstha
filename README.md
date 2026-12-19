@@ -107,6 +107,8 @@ diff -u predictions.jsonl repro/predictions_repro.jsonl
 
 Expected: overall F1 `0.6733`, invalid JSON `1.04%` (`9/867`), about `675 s` on a `Tesla T4` (greedy, `fp16`).
 
+The command's flags and Hub paths were cross-checked against the code and the published files; a full end-to-end re-run from the Hub was not performed before submission.
+
 To score `predictions.jsonl` (or `repro/predictions_repro.jsonl`) offline against the gold test split:
 ```bash
 python src/prepare_data.py
